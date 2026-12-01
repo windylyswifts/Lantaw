@@ -5,28 +5,44 @@ import AdminDashboard from './components/AdminDashboard';
 function App() {
   return (
     <Router>
-      {/* A simple invisible navigation for development purposes. 
-          In production, residents won't see a link to the admin dashboard. */}
-      <div className="absolute top-2 left-2 z-50 flex gap-2 opacity-50 hover:opacity-100 transition-opacity">
-        <Link to="/" className="btn btn-xs btn-outline bg-base-100">Public Form</Link>
-        <Link to="/admin" className="btn btn-xs btn-outline bg-base-100">Admin Dashboard</Link>
-      </div>
-
-      <Routes>
-        {/* Route 1: The Public Reporting Interface */}
-        <Route path="/" element={
-          <div className="min-h-screen bg-base-200 flex items-center justify-center py-10">
-            <div className="card w-full max-w-lg bg-base-100 shadow-xl">
-              <div className="card-body">
-                <IncidentForm />
-              </div>
-            </div>
+      <div className="min-h-screen flex flex-col bg-base-200">
+        <header className="navbar bg-base-100 border-b border-base-300 px-4 sm:px-6">
+          <div className="flex-1">
+            <Link to="/" className="btn btn-ghost text-xl font-bold tracking-tight">
+              Lantaw
+            </Link>
           </div>
-        } />
+          <nav className="flex-none flex items-center gap-2">
+            <Link to="/" className="btn btn-ghost btn-sm">
+              Report Incident
+            </Link>
+            <Link to="/admin" className="btn btn-primary btn-sm">
+              Admin / Login
+            </Link>
+          </nav>
+        </header>
 
-        {/* Route 2: The DRRM Command Center */}
-        <Route path="/admin" element={<AdminDashboard />} />
-      </Routes>
+        <main className="flex-1">
+          <Routes>
+            {/* Route 1: The Public Reporting Interface */}
+            <Route
+              path="/"
+              element={
+                <div className="max-w-2xl mx-auto px-4 py-8 sm:py-12">
+                  <div className="card bg-base-100 shadow-lg border border-base-300">
+                    <div className="card-body">
+                      <IncidentForm />
+                    </div>
+                  </div>
+                </div>
+              }
+            />
+
+            {/* Route 2: The DRRM Command Center */}
+            <Route path="/admin" element={<AdminDashboard />} />
+          </Routes>
+        </main>
+      </div>
     </Router>
   );
 }

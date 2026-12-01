@@ -211,46 +211,53 @@ export default function IncidentForm() {
   };
 
   return (
-    <div className="max-w-md mx-auto p-4 space-y-6">
-      <h2 className="text-2xl font-bold text-center">Report an Incident</h2>
+    <div className="min-h-screen bg-base-200 py-8 px-4">
+      <div className="card max-w-lg mx-auto bg-base-100 shadow-md border border-base-300">
+        <div className="card-body space-y-4">
+          <div className="text-center">
+            <h2 className="text-2xl font-bold">Report an Incident</h2>
+            <p className="text-sm text-base-content/60 mt-1">
+              Submit a report with your location so responders can act quickly.
+            </p>
+          </div>
 
-      {status.error && <div className="alert alert-error text-sm">{status.error}</div>}
-      {status.success && (
-        <div className="alert alert-success text-sm">Report submitted successfully.</div>
-      )}
+          {status.error && <div className="alert alert-error text-sm">{status.error}</div>}
+          {status.success && (
+            <div className="alert alert-success text-sm">Report submitted successfully.</div>
+          )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="form-control">
-          <label className="label">
-            <span className="label-text">Incident Type</span>
-          </label>
-          <select
-            name="incident_type"
-            value={formData.incident_type}
-            onChange={handleChange}
-            className="select select-bordered w-full"
-          >
-            {INCIDENT_TYPES.map(({ type }) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-        </div>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text font-medium">Incident Type</span>
+              </label>
+              <select
+                name="incident_type"
+                value={formData.incident_type}
+                onChange={handleChange}
+                className="select select-bordered w-full"
+              >
+                {INCIDENT_TYPES.map(({ type }) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-        <div className="form-control">
-          <label className="label">
-            <span className="label-text">Description</span>
-          </label>
-          <textarea
-            name="description"
-            value={formData.description}
-            onChange={handleChange}
-            placeholder="Provide brief details..."
-            required
-            className="textarea textarea-bordered h-24"
-          />
-        </div>
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text font-medium">Description</span>
+              </label>
+              <textarea
+                name="description"
+                value={formData.description}
+                onChange={handleChange}
+                placeholder="Provide brief details..."
+                required
+                className="textarea textarea-bordered h-24 w-full"
+              />
+            </div>
 
         <div className="form-control">
           <label className="label">
@@ -333,14 +340,16 @@ export default function IncidentForm() {
           </button>
         </div>
 
-        <button
-          type="submit"
-          disabled={status.loading}
-          className="btn btn-primary w-full mt-4"
-        >
-          {status.loading ? 'Submitting...' : 'Submit Report'}
-        </button>
-      </form>
+            <button
+              type="submit"
+              disabled={status.loading}
+              className="btn btn-primary w-full mt-2"
+            >
+              {status.loading ? 'Submitting...' : 'Submit Report'}
+            </button>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }

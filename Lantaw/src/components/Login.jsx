@@ -33,10 +33,15 @@ export default function Login({ onLoginSuccess }) {
   };
 
   return (
-    <div className="min-h-screen bg-base-200 flex items-center justify-center py-10">
-      <div className="card w-full max-w-sm bg-base-100 shadow-xl">
+    <div className="min-h-screen bg-base-200 flex items-center justify-center py-10 px-4">
+      <div className="card w-full max-w-sm bg-base-100 shadow-lg border border-base-300">
         <div className="card-body">
-          <h2 className="text-2xl font-bold text-center mb-4">DRRM Login</h2>
+          <div className="text-center mb-2">
+            <h2 className="text-2xl font-bold">DRRM Login</h2>
+            <p className="text-sm text-base-content/60 mt-1">
+              Sign in to manage active incident reports
+            </p>
+          </div>
           
           {error && <div className="alert alert-error text-sm">{error}</div>}
 

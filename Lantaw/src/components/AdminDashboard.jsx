@@ -330,7 +330,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Incident Feed List */}
-        <div className="p-4 space-y-4 flex-grow">
+        <div className="p-4 space-y-3 flex-grow bg-base-200/50">
           {displayedIncidents.length === 0 ? (
             <div className="text-center py-8 space-y-2">
               <p className="text-sm text-base-content/60">
@@ -354,7 +354,7 @@ export default function AdminDashboard() {
               return (
                 <div
                   key={incident.id}
-                  className="card bg-base-200 shadow-sm border border-base-300"
+                  className="card bg-base-100 shadow-sm border border-base-300"
                 >
                   <div className="card-body p-4">
                     <div className="flex justify-between items-start gap-2">
