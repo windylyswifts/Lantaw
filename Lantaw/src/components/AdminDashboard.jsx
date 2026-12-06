@@ -289,7 +289,7 @@ export default function AdminDashboard() {
                 icon={icon}
               >
                 <Popup>
-                  <div className="space-y-1 min-w-[160px]">
+                  <div className="space-y-1 min-w-40">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-sm flex items-center gap-1.5">
                         <span className={`w-2 h-2 rounded-full ${dotClass}`} />
@@ -440,7 +440,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Incident Feed List */}
-        <div className="p-3 space-y-2.5 flex-grow bg-base-200/60">
+        <div className="p-3 space-y-2.5 grow bg-base-200/60">
           {displayedIncidents.length === 0 ? (
             <div className="text-center py-10 space-y-2">
               <p className="text-sm text-base-content/60">
