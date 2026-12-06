@@ -8,6 +8,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<IncidentForm />} />
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/map" element={<Navigate to="/admin" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

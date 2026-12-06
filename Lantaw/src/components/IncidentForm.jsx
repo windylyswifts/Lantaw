@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../utils/SupabaseClient';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import { BUTUAN_CENTER, INCIDENT_TYPES, getIncidentConfig } from '../utils/incidentMarkers';
@@ -79,7 +80,6 @@ export default function IncidentForm() {
   const hasValidLocation = Number.isFinite(location.lat) && Number.isFinite(location.lng);
   const activeMarkerIcon = getIncidentConfig(formData.incident_type).icon;
 
-  // Clean up object URL whenever preview changes or component unmounts
   useEffect(() => {
     if (!imageFile) {
       setImagePreviewUrl(null);
@@ -259,19 +259,25 @@ export default function IncidentForm() {
     <div className="min-h-screen bg-base-200 py-6 px-3 sm:px-4">
       <div className="max-w-lg mx-auto space-y-3">
         {/* Civic Header Bar */}
-        <div className="bg-neutral text-neutral-content rounded-lg px-4 py-3 shadow-sm flex items-center justify-between gap-3">
+        <div className="bg-neutral text-neutral-content rounded-lg px-4 py-3 shadow-sm flex items-center justify-between gap-2">
           <div>
             <div className="text-[11px] uppercase tracking-wider opacity-75 font-semibold">
               Butuan City CDRRMD
             </div>
-            <h1 className="text-lg font-bold leading-tight">Incident Reporting Portal</h1>
+            <h1 className="text-lg font-bold leading-tight">Incident Reporting</h1>
           </div>
-          <a
-            href="tel:09217687287"
-            className="btn btn-xs sm:btn-sm btn-error text-white font-semibold shrink-0"
-          >
-            Hotline: 0921 768 7287
-          </a>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Link to="/admin" className="btn btn-xs sm:btn-sm btn-outline text-neutral-content">
+              Live Map
+            </Link>
+            <a
+              href="tel:09217687287"
+              className="btn btn-xs sm:btn-sm btn-error text-white font-semibold"
+            >
+              0921 768 7287
+            </a>
+          </div>
         </div>
 
         {/* Main Form Card */}
@@ -284,8 +290,14 @@ export default function IncidentForm() {
             )}
 
             {status.success && (
-              <div role="alert" className="alert alert-success text-sm py-2.5">
-                <span>Report transmitted to CDRRMD Command Center.</span>
+              <div
+                role="alert"
+                className="alert alert-success text-sm py-2.5 flex items-center justify-between gap-2"
+              >
+                <span>Report transmitted to CDRRMD.</span>
+                <Link to="/admin" className="btn btn-xs bg-white/90 text-success border-0">
+                  View on Live Map →
+                </Link>
               </div>
             )}
 

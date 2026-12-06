@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../utils/SupabaseClient';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import Login from './Login';
@@ -311,10 +312,10 @@ export default function AdminDashboard() {
         </MapContainer>
       </div>
 
-      {/* RIGHT SIDE: Command Center Feed & Controls */}
+      {/* RIGHT SIDE: Feed & Controls */}
       <div className="w-full md:w-1/3 h-[55%] md:h-full overflow-y-auto bg-base-100 border-t md:border-t-0 md:border-l border-base-300 shadow-xl z-10 flex flex-col">
-        {/* Sticky Command Header */}
-        <div className="px-4 py-3 bg-neutral text-neutral-content flex justify-between items-center sticky top-0 z-20">
+        {/* Sticky Header */}
+        <div className="px-4 py-3 bg-neutral text-neutral-content flex justify-between items-center gap-2 sticky top-0 z-20">
           <div>
             <div className="flex items-center gap-2">
               <span className="relative flex h-2 w-2">
@@ -325,21 +326,30 @@ export default function AdminDashboard() {
                 Butuan CDRRMD Live
               </span>
             </div>
-            <h2 className="text-lg font-bold leading-tight">Command Center</h2>
+            <h2 className="text-lg font-bold leading-tight">
+              {session ? 'Command Center' : 'Live Incident Map'}
+            </h2>
           </div>
 
-          {session ? (
-            <button onClick={handleLogout} className="btn btn-xs sm:btn-sm btn-error text-white">
-              Logout
-            </button>
-          ) : (
-            <button
-              onClick={() => setShowLoginView(true)}
-              className="btn btn-xs sm:btn-sm btn-primary"
-            >
-              Responder Login
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!session && (
+              <Link to="/" className="btn btn-xs sm:btn-sm btn-outline text-neutral-content">
+                + Report
+              </Link>
+            )}
+            {session ? (
+              <button onClick={handleLogout} className="btn btn-xs sm:btn-sm btn-error text-white">
+                Logout
+              </button>
+            ) : (
+              <button
+                onClick={() => setShowLoginView(true)}
+                className="btn btn-xs sm:btn-sm btn-primary"
+              >
+                Responder
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Telemetry Summary & Dual-Axis Filter Controls */}
