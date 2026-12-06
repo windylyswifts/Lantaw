@@ -1,15 +1,36 @@
 import { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../utils/SupabaseClient';
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import Login from './Login';
 import {
+  BUTUAN_CENTER,
   INCIDENT_TYPES,
   ALL_INCIDENT_TYPE_NAMES,
   getIncidentConfig,
 } from '../utils/incidentMarkers';
 import 'leaflet/dist/leaflet.css';
 
-const BUTUAN_CENTER = { lat: 8.9475, lng: 125.5406 };
+function MapFlyController({ target }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!target || !Number.isFinite(target.lat) || !Number.isFinite(target.lng)) return;
+    map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 16), { animate: true });
+  }, [target, map]);
+
+  return null;
+}
+
+const formatTimestamp = (isoString) => {
+  if (!isoString) return '';
+  return new Date(isoString).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
 
 export default function AdminDashboard() {
   const [session, setSession] = useState(null);
@@ -17,10 +38,12 @@ export default function AdminDashboard() {
   const [incidents, setIncidents] = useState([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [dbError, setDbError] = useState(false);
+  const [updatingId, setUpdatingId] = useState(null);
 
   const [showLoginView, setShowLoginView] = useState(false);
   const [filterStatus, setFilterStatus] = useState('All');
   const [selectedTypes, setSelectedTypes] = useState(() => new Set(ALL_INCIDENT_TYPE_NAMES));
+  const [focusedIncident, setFocusedIncident] = useState(null);
 
   // --- AUTHENTICATION LIFECYCLE ---
   useEffect(() => {
@@ -49,6 +72,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (!supabase) return;
 
+    let isMounted = true;
     setDataLoading(true);
 
     const fetchIncidents = async () => {
@@ -58,7 +82,12 @@ export default function AdminDashboard() {
         .neq('status', 'Resolved')
         .order('created_at', { ascending: false });
 
-      if (!error && data) setIncidents(data);
+      if (!isMounted) return;
+      if (error) {
+        setDbError(true);
+      } else if (data) {
+        setIncidents(data);
+      }
       setDataLoading(false);
     };
 
@@ -70,9 +99,12 @@ export default function AdminDashboard() {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'incidents' },
         (payload) => {
-          if (payload.new.status !== 'Resolved') {
-            setIncidents((current) => [payload.new, ...current]);
-          }
+          if (payload.new.status === 'Resolved') return;
+          setIncidents((current) =>
+            current.some((inc) => inc.id === payload.new.id)
+              ? current
+              : [payload.new, ...current]
+          );
         }
       )
       .on(
@@ -83,25 +115,39 @@ export default function AdminDashboard() {
             if (payload.new.status === 'Resolved') {
               return current.filter((inc) => inc.id !== payload.new.id);
             }
-            return current.map((inc) => (inc.id === payload.new.id ? payload.new : inc));
+            const exists = current.some((inc) => inc.id === payload.new.id);
+            return exists
+              ? current.map((inc) => (inc.id === payload.new.id ? payload.new : inc))
+              : [payload.new, ...current];
           });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'incidents' },
+        (payload) => {
+          setIncidents((current) => current.filter((inc) => inc.id !== payload.old.id));
         }
       )
       .subscribe();
 
     return () => {
+      isMounted = false;
       supabase.removeChannel(incidentSubscription);
     };
   }, []);
 
   // --- HANDLERS ---
   const handleStatusChange = async (id, newStatus) => {
-    if (!supabase) return;
+    if (!supabase || updatingId === id) return;
+    setUpdatingId(id);
+
     const { error } = await supabase
       .from('incidents')
       .update({ status: newStatus })
       .eq('id', id);
 
+    setUpdatingId(null);
     if (error) alert('Failed to update status. Please try again.');
   };
 
@@ -112,17 +158,13 @@ export default function AdminDashboard() {
 
   const handleToggleType = (type) => {
     setSelectedTypes((prev) => {
-      const isAllSelected = prev.size === ALL_INCIDENT_TYPE_NAMES.length;
-
-      // Clicking a type when all are active isolates that single type first
-      if (isAllSelected) {
+      if (prev.size === ALL_INCIDENT_TYPE_NAMES.length) {
         return new Set([type]);
       }
 
       const next = new Set(prev);
       if (next.has(type)) {
         next.delete(type);
-        // Never leave zero types selected; auto-reset to all
         return next.size === 0 ? new Set(ALL_INCIDENT_TYPE_NAMES) : next;
       }
 
@@ -138,11 +180,16 @@ export default function AdminDashboard() {
   // --- DERIVED FILTERED STATE & COUNTS ---
   const isTypeFiltered = selectedTypes.size < ALL_INCIDENT_TYPE_NAMES.length;
 
-  const { displayedIncidents, typeCounts } = useMemo(() => {
+  const { displayedIncidents, typeCounts, statusCounts } = useMemo(() => {
     const counts = Object.fromEntries(ALL_INCIDENT_TYPE_NAMES.map((t) => [t, 0]));
+    const sCounts = { Pending: 0, Dispatched: 0 };
     const filtered = [];
 
     for (const inc of incidents) {
+      if (Object.hasOwn(sCounts, inc.status)) {
+        sCounts[inc.status] += 1;
+      }
+
       const matchesStatus = filterStatus === 'All' || inc.status === filterStatus;
       if (!matchesStatus) continue;
 
@@ -155,7 +202,7 @@ export default function AdminDashboard() {
       }
     }
 
-    return { displayedIncidents: filtered, typeCounts: counts };
+    return { displayedIncidents: filtered, typeCounts: counts, statusCounts: sCounts };
   }, [incidents, filterStatus, selectedTypes]);
 
   // --- GUARD VIEWS ---
@@ -166,7 +213,7 @@ export default function AdminDashboard() {
           <div>
             <h3 className="font-bold">Database Connection Failed</h3>
             <div className="text-sm">
-              Please ensure your environment variables are set correctly.
+              Please ensure your environment variables and database policies are configured properly.
             </div>
           </div>
         </div>
@@ -176,8 +223,11 @@ export default function AdminDashboard() {
 
   if (authLoading || dataLoading) {
     return (
-      <div className="min-h-screen flex justify-center items-center bg-base-200">
+      <div className="min-h-screen flex flex-col gap-3 justify-center items-center bg-base-200">
         <span className="loading loading-spinner loading-lg text-primary"></span>
+        <span className="text-xs font-medium text-base-content/60">
+          Connecting to CDRRMD Live Feed...
+        </span>
       </div>
     );
   }
@@ -186,19 +236,27 @@ export default function AdminDashboard() {
     return (
       <div className="relative min-h-screen bg-base-200">
         <div className="absolute top-4 left-4 z-50">
-          <button onClick={() => setShowLoginView(false)} className="btn btn-sm btn-ghost">
-            ← Back to Map
+          <button
+            onClick={() => setShowLoginView(false)}
+            className="btn btn-sm bg-base-100 border-base-300 shadow-xs"
+          >
+            ← Back to Live Map
           </button>
         </div>
-        <Login onLoginSuccess={setSession} />
+        <Login
+          onLoginSuccess={(newSession) => {
+            setSession(newSession);
+            setShowLoginView(false);
+          }}
+        />
       </div>
     );
   }
 
   return (
-    <div className="h-screen w-full flex flex-col md:flex-row bg-base-200">
-      {/* LEFT SIDE: Real-Time Map */}
-      <div className="w-full md:w-2/3 h-1/2 md:h-full relative z-0">
+    <div className="h-screen w-full flex flex-col md:flex-row bg-base-200 overflow-hidden">
+      {/* LEFT SIDE: Real-Time Geospatial Map */}
+      <div className="w-full md:w-2/3 h-[45%] md:h-full relative z-0">
         <MapContainer
           center={BUTUAN_CENTER}
           zoom={13}
@@ -209,6 +267,8 @@ export default function AdminDashboard() {
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
+          <MapFlyController target={focusedIncident} />
+
           {displayedIncidents.map((incident) => {
             if (
               !Number.isFinite(incident.latitude) ||
@@ -217,10 +277,10 @@ export default function AdminDashboard() {
               return null;
             }
 
-            const { icon } = getIncidentConfig(incident.incident_type);
+            const { icon, dotClass } = getIncidentConfig(incident.incident_type);
             const description = incident.description || '';
             const shortDescription =
-              description.length > 60 ? `${description.slice(0, 60)}...` : description;
+              description.length > 80 ? `${description.slice(0, 80)}...` : description;
 
             return (
               <Marker
@@ -229,11 +289,25 @@ export default function AdminDashboard() {
                 icon={icon}
               >
                 <Popup>
-                  <div className="space-y-1">
-                    <div className="font-bold text-sm">{incident.incident_type}</div>
-                    <div className="text-xs opacity-80">{shortDescription}</div>
-                    <div className="text-[11px] font-semibold">
-                      Status: {incident.status}
+                  <div className="space-y-1 min-w-[160px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sm flex items-center gap-1.5">
+                        <span className={`w-2 h-2 rounded-full ${dotClass}`} />
+                        {incident.incident_type}
+                      </span>
+                      <span
+                        className={`badge badge-xs font-semibold ${
+                          incident.status === 'Pending'
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-sky-100 text-sky-900 border-sky-300'
+                        }`}
+                      >
+                        {incident.status}
+                      </span>
+                    </div>
+                    <div className="text-xs opacity-85 leading-snug">{shortDescription}</div>
+                    <div className="text-[10px] opacity-60 pt-0.5">
+                      {formatTimestamp(incident.created_at)}
                     </div>
                   </div>
                 </Popup>
@@ -243,49 +317,85 @@ export default function AdminDashboard() {
         </MapContainer>
       </div>
 
-      {/* RIGHT SIDE: Incident Feed & Controls */}
-      <div className="w-full md:w-1/3 h-1/2 md:h-full overflow-y-auto bg-base-100 shadow-xl z-10 flex flex-col">
+      {/* RIGHT SIDE: Feed & Controls */}
+      <div className="w-full md:w-1/3 h-[55%] md:h-full overflow-y-auto bg-base-100 border-t md:border-t-0 md:border-l border-base-300 shadow-xl z-10 flex flex-col">
         {/* Sticky Header */}
-        <div className="p-4 border-b border-base-300 flex justify-between items-center bg-base-100 sticky top-0 z-20">
+        <div className="px-4 py-3 bg-neutral text-neutral-content flex justify-between items-center gap-2 sticky top-0 z-20">
           <div>
-            <h2 className="text-xl font-bold leading-tight">Live Incident Map</h2>
-            <p className="text-xs text-base-content/60">
-              Showing {displayedIncidents.length} active{' '}
-              {displayedIncidents.length === 1 ? 'report' : 'reports'}
-            </p>
+            <div className="flex items-center gap-2">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-success"></span>
+              </span>
+              <span className="text-[10px] uppercase tracking-widest opacity-80 font-semibold">
+                Butuan CDRRMD Live
+              </span>
+            </div>
+            <h2 className="text-lg font-bold leading-tight">
+              {session ? 'Command Center' : 'Live Incident Map'}
+            </h2>
           </div>
 
-          {session ? (
-            <button onClick={handleLogout} className="btn btn-sm btn-outline btn-error">
-              Logout
-            </button>
-          ) : (
-            <button
-              onClick={() => setShowLoginView(true)}
-              className="btn btn-sm btn-outline btn-primary"
-            >
-              Admin Login
-            </button>
-          )}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!session && (
+              <Link to="/" className="btn btn-xs sm:btn-sm btn-primary font-semibold">
+                + Report
+              </Link>
+            )}
+            {session ? (
+              <button onClick={handleLogout} className="btn btn-xs sm:btn-sm btn-error text-white">
+                Logout
+              </button>
+            ) : (
+              <button
+                onClick={() => setShowLoginView(true)}
+                className="btn btn-xs sm:btn-sm bg-slate-700 hover:bg-slate-600 text-white border-slate-500 font-medium"
+              >
+                Responder
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Filter Controls: Status Dropdown + Interactive Color Legend Toggles */}
-        <div className="px-4 pt-3 pb-3 border-b border-base-300 bg-base-100/95 space-y-3">
+        {/* Telemetry Summary & Dual-Axis Filter Controls */}
+        <div className="px-4 py-3 border-b border-base-300 bg-base-100 space-y-3">
+          {/* High-Contrast Status Telemetry */}
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            <div className="bg-slate-100 rounded px-2 py-1.5 border border-slate-300">
+              <div className="text-[10px] uppercase text-slate-600 font-bold tracking-wide">
+                Active
+              </div>
+              <div className="text-base font-extrabold text-slate-900">{incidents.length}</div>
+            </div>
+            <div className="bg-amber-50 rounded px-2 py-1.5 border border-amber-300">
+              <div className="text-[10px] uppercase text-amber-800 font-bold tracking-wide">
+                Pending
+              </div>
+              <div className="text-base font-extrabold text-amber-700">{statusCounts.Pending}</div>
+            </div>
+            <div className="bg-sky-50 rounded px-2 py-1.5 border border-sky-300">
+              <div className="text-[10px] uppercase text-sky-800 font-bold tracking-wide">
+                Dispatched
+              </div>
+              <div className="text-base font-extrabold text-sky-700">{statusCounts.Dispatched}</div>
+            </div>
+          </div>
+
           <select
-            className="select select-bordered select-sm w-full bg-base-200 font-semibold"
+            className="select select-bordered select-sm w-full bg-base-200 font-semibold text-base-content"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             aria-label="Filter incidents by status"
           >
-            <option value="All">Status: All Active Reports</option>
-            <option value="Pending">Status: Pending Only</option>
-            <option value="Dispatched">Status: Dispatched Only</option>
+            <option value="All">Status: All Active Reports ({incidents.length})</option>
+            <option value="Pending">Status: Pending Only ({statusCounts.Pending})</option>
+            <option value="Dispatched">Status: Dispatched Only ({statusCounts.Dispatched})</option>
           </select>
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-                Incident Types (Legend & Filter)
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-base-content/60">
+                Hazard Legend & Filter
               </span>
               {isTypeFiltered && (
                 <button
@@ -311,12 +421,12 @@ export default function AdminDashboard() {
                     onClick={() => handleToggleType(type)}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-all cursor-pointer ${
                       isActive
-                        ? `${badgeClass} shadow-xs`
+                        ? `${badgeClass} shadow-2xs`
                         : 'border-base-300 bg-base-200/50 text-base-content/40 hover:text-base-content/70'
                     }`}
                   >
                     <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass} ${
+                      className={`w-2 h-2 rounded-full shrink-0 ${dotClass} ${
                         isActive ? 'opacity-100' : 'opacity-35'
                       }`}
                     />
@@ -330,9 +440,9 @@ export default function AdminDashboard() {
         </div>
 
         {/* Incident Feed List */}
-        <div className="p-4 space-y-3 flex-grow bg-base-200/50">
+        <div className="p-3 space-y-2.5 flex-grow bg-base-200/60">
           {displayedIncidents.length === 0 ? (
-            <div className="text-center py-8 space-y-2">
+            <div className="text-center py-10 space-y-2">
               <p className="text-sm text-base-content/60">
                 No matching {filterStatus === 'All' ? 'active' : filterStatus.toLowerCase()}{' '}
                 incidents found.
@@ -343,42 +453,64 @@ export default function AdminDashboard() {
                   onClick={handleResetTypes}
                   className="btn btn-xs btn-outline btn-primary"
                 >
-                  Reset Incident Type Filter
+                  Reset Hazard Filter
                 </button>
               )}
             </div>
           ) : (
             displayedIncidents.map((incident) => {
-              const { dotClass } = getIncidentConfig(incident.incident_type);
+              const { dotClass, borderClass } = getIncidentConfig(incident.incident_type);
+              const isFocused = focusedIncident?.id === incident.id;
 
               return (
                 <div
                   key={incident.id}
-                  className="card bg-base-100 shadow-sm border border-base-300"
+                  onClick={() =>
+                    setFocusedIncident({
+                      id: incident.id,
+                      lat: incident.latitude,
+                      lng: incident.longitude,
+                    })
+                  }
+                  className={`card bg-base-100 shadow-xs border border-base-300 border-l-4 ${borderClass} transition-all cursor-pointer hover:shadow-md ${
+                    isFocused ? 'ring-1 ring-primary' : ''
+                  }`}
                 >
-                  <div className="card-body p-4">
+                  <div className="card-body p-3.5 space-y-2">
                     <div className="flex justify-between items-start gap-2">
-                      <h3 className="card-title text-lg flex items-center gap-2">
-                        <span className={`w-3 h-3 rounded-full shrink-0 ${dotClass}`} />
+                      <h3 className="font-bold text-base flex items-center gap-2">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${dotClass}`} />
                         <span>{incident.incident_type}</span>
                       </h3>
 
                       {session ? (
                         <select
-                          className={`select select-sm select-bordered ${
-                            incident.status === 'Pending' ? 'text-warning' : 'text-info'
+                          disabled={updatingId === incident.id}
+                          onClick={(e) => e.stopPropagation()}
+                          className={`select select-xs select-bordered font-bold ${
+                            incident.status === 'Pending'
+                              ? 'bg-amber-50 text-amber-950 border-amber-400'
+                              : 'bg-sky-50 text-sky-950 border-sky-400'
                           }`}
                           value={incident.status}
                           onChange={(e) => handleStatusChange(incident.id, e.target.value)}
                         >
-                          <option value="Pending">Pending</option>
-                          <option value="Dispatched">Dispatched</option>
-                          <option value="Resolved">Mark Resolved</option>
+                          <option value="Pending" className="bg-white text-slate-900 font-medium">
+                            Pending
+                          </option>
+                          <option value="Dispatched" className="bg-white text-slate-900 font-medium">
+                            Dispatched
+                          </option>
+                          <option value="Resolved" className="bg-white text-emerald-800 font-semibold">
+                            Mark Resolved
+                          </option>
                         </select>
                       ) : (
                         <span
-                          className={`badge ${
-                            incident.status === 'Pending' ? 'badge-warning' : 'badge-info'
+                          className={`badge badge-sm font-semibold ${
+                            incident.status === 'Pending'
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : 'bg-sky-100 text-sky-900 border-sky-300'
                           }`}
                         >
                           {incident.status}
@@ -386,24 +518,36 @@ export default function AdminDashboard() {
                       )}
                     </div>
 
-                    <p className="text-sm mt-2">{incident.description}</p>
+                    <p className="text-sm text-base-content/90 leading-snug">
+                      {incident.description}
+                    </p>
 
                     {session && incident.contact_number && (
-                      <p className="text-xs text-base-content/70 mt-1">
-                        📞 {incident.contact_number}
-                      </p>
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <a
+                          href={`tel:${incident.contact_number}`}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                        >
+                          <span>Call Reporter:</span>
+                          <span className="font-mono">{incident.contact_number}</span>
+                        </a>
+                      </div>
                     )}
 
                     {incident.image_url && (
                       <img
                         src={incident.image_url}
                         alt="Incident proof"
-                        className="w-full h-32 object-cover rounded mt-2 border border-base-300"
+                        loading="lazy"
+                        className="w-full h-32 object-cover rounded border border-base-300"
                       />
                     )}
 
-                    <div className="text-xs text-base-content/50 mt-2 text-right">
-                      {new Date(incident.created_at).toLocaleTimeString()}
+                    <div className="flex items-center justify-between text-[11px] text-base-content/50 pt-1 border-t border-base-200">
+                      <span className="font-mono">
+                        {incident.latitude?.toFixed(4)}, {incident.longitude?.toFixed(4)}
+                      </span>
+                      <span>{formatTimestamp(incident.created_at)}</span>
                     </div>
                   </div>
                 </div>

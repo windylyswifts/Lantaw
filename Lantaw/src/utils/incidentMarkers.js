@@ -1,9 +1,10 @@
 import L from 'leaflet';
 
-// Rollup/Rolldown production minification guard for Leaflet's default icon path resolution
 if (L?.Icon?.Default?.prototype?._getIconUrl) {
   delete L.Icon.Default.prototype._getIconUrl;
 }
+
+export const BUTUAN_CENTER = { lat: 8.9475, lng: 125.5406 };
 
 const createPinIcon = (fillHex, strokeHex = '#ffffff') => {
   const svg = `
@@ -29,38 +30,50 @@ const createPinIcon = (fillHex, strokeHex = '#ffffff') => {
 export const INCIDENT_TYPES = [
   {
     type: 'Flood',
+    hint: 'Rising water / overflow',
     dotClass: 'bg-blue-500',
-    badgeClass: 'border-blue-500/40 bg-blue-500/15 text-blue-700 dark:text-blue-300',
+    borderClass: 'border-l-blue-500',
+    badgeClass: 'border-blue-500/40 bg-blue-500/15 text-blue-700',
     icon: createPinIcon('#3b82f6'),
   },
   {
     type: 'Landslide',
+    hint: 'Slope / road obstruction',
     dotClass: 'bg-orange-500',
-    badgeClass: 'border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300',
+    borderClass: 'border-l-orange-500',
+    badgeClass: 'border-orange-500/40 bg-orange-500/15 text-orange-700',
     icon: createPinIcon('#f97316'),
   },
   {
     type: 'Fire',
+    hint: 'Structural / grass fire',
     dotClass: 'bg-red-500',
-    badgeClass: 'border-red-500/40 bg-red-500/15 text-red-700 dark:text-red-300',
+    borderClass: 'border-l-red-500',
+    badgeClass: 'border-red-500/40 bg-red-500/15 text-red-700',
     icon: createPinIcon('#ef4444'),
   },
   {
     type: 'Medical',
+    hint: 'Injury / urgent care',
     dotClass: 'bg-emerald-500',
-    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+    borderClass: 'border-l-emerald-500',
+    badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700',
     icon: createPinIcon('#10b981'),
   },
   {
     type: 'Rescue',
+    hint: 'Trapped / stranded',
     dotClass: 'bg-purple-500',
-    badgeClass: 'border-purple-500/40 bg-purple-500/15 text-purple-700 dark:text-purple-300',
+    borderClass: 'border-l-purple-500',
+    badgeClass: 'border-purple-500/40 bg-purple-500/15 text-purple-700',
     icon: createPinIcon('#a855f7'),
   },
   {
     type: 'Other',
+    hint: 'Downed lines / hazards',
     dotClass: 'bg-neutral-500',
-    badgeClass: 'border-neutral-500/40 bg-neutral-500/15 text-neutral-700 dark:text-neutral-300',
+    borderClass: 'border-l-neutral-500',
+    badgeClass: 'border-neutral-500/40 bg-neutral-500/15 text-neutral-700',
     icon: createPinIcon('#6b7280'),
   },
 ];
