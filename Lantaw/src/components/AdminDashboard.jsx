@@ -3,13 +3,12 @@ import { supabase } from '../utils/SupabaseClient';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import Login from './Login';
 import {
+  BUTUAN_CENTER,
   INCIDENT_TYPES,
   ALL_INCIDENT_TYPE_NAMES,
   getIncidentConfig,
 } from '../utils/incidentMarkers';
 import 'leaflet/dist/leaflet.css';
-
-const BUTUAN_CENTER = { lat: 8.9475, lng: 125.5406 };
 
 export default function AdminDashboard() {
   const [session, setSession] = useState(null);
@@ -17,6 +16,7 @@ export default function AdminDashboard() {
   const [incidents, setIncidents] = useState([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [dbError, setDbError] = useState(false);
+  const [updatingId, setUpdatingId] = useState(null);
 
   const [showLoginView, setShowLoginView] = useState(false);
   const [filterStatus, setFilterStatus] = useState('All');
@@ -49,6 +49,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     if (!supabase) return;
 
+    let isMounted = true;
     setDataLoading(true);
 
     const fetchIncidents = async () => {
@@ -58,7 +59,12 @@ export default function AdminDashboard() {
         .neq('status', 'Resolved')
         .order('created_at', { ascending: false });
 
-      if (!error && data) setIncidents(data);
+      if (!isMounted) return;
+      if (error) {
+        setDbError(true);
+      } else if (data) {
+        setIncidents(data);
+      }
       setDataLoading(false);
     };
 
@@ -70,9 +76,12 @@ export default function AdminDashboard() {
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'incidents' },
         (payload) => {
-          if (payload.new.status !== 'Resolved') {
-            setIncidents((current) => [payload.new, ...current]);
-          }
+          if (payload.new.status === 'Resolved') return;
+          setIncidents((current) =>
+            current.some((inc) => inc.id === payload.new.id)
+              ? current
+              : [payload.new, ...current]
+          );
         }
       )
       .on(
@@ -83,25 +92,39 @@ export default function AdminDashboard() {
             if (payload.new.status === 'Resolved') {
               return current.filter((inc) => inc.id !== payload.new.id);
             }
-            return current.map((inc) => (inc.id === payload.new.id ? payload.new : inc));
+            const exists = current.some((inc) => inc.id === payload.new.id);
+            return exists
+              ? current.map((inc) => (inc.id === payload.new.id ? payload.new : inc))
+              : [payload.new, ...current];
           });
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'incidents' },
+        (payload) => {
+          setIncidents((current) => current.filter((inc) => inc.id !== payload.old.id));
         }
       )
       .subscribe();
 
     return () => {
+      isMounted = false;
       supabase.removeChannel(incidentSubscription);
     };
   }, []);
 
   // --- HANDLERS ---
   const handleStatusChange = async (id, newStatus) => {
-    if (!supabase) return;
+    if (!supabase || updatingId === id) return;
+    setUpdatingId(id);
+
     const { error } = await supabase
       .from('incidents')
       .update({ status: newStatus })
       .eq('id', id);
 
+    setUpdatingId(null);
     if (error) alert('Failed to update status. Please try again.');
   };
 
@@ -112,17 +135,13 @@ export default function AdminDashboard() {
 
   const handleToggleType = (type) => {
     setSelectedTypes((prev) => {
-      const isAllSelected = prev.size === ALL_INCIDENT_TYPE_NAMES.length;
-
-      // Clicking a type when all are active isolates that single type first
-      if (isAllSelected) {
+      if (prev.size === ALL_INCIDENT_TYPE_NAMES.length) {
         return new Set([type]);
       }
 
       const next = new Set(prev);
       if (next.has(type)) {
         next.delete(type);
-        // Never leave zero types selected; auto-reset to all
         return next.size === 0 ? new Set(ALL_INCIDENT_TYPE_NAMES) : next;
       }
 
@@ -166,7 +185,7 @@ export default function AdminDashboard() {
           <div>
             <h3 className="font-bold">Database Connection Failed</h3>
             <div className="text-sm">
-              Please ensure your environment variables are set correctly.
+              Please ensure your environment variables and database policies are configured properly.
             </div>
           </div>
         </div>
@@ -190,7 +209,12 @@ export default function AdminDashboard() {
             ← Back to Map
           </button>
         </div>
-        <Login onLoginSuccess={setSession} />
+        <Login
+          onLoginSuccess={(newSession) => {
+            setSession(newSession);
+            setShowLoginView(false);
+          }}
+        />
       </div>
     );
   }
@@ -365,6 +389,7 @@ export default function AdminDashboard() {
 
                       {session ? (
                         <select
+                          disabled={updatingId === incident.id}
                           className={`select select-sm select-bordered ${
                             incident.status === 'Pending' ? 'text-warning' : 'text-info'
                           }`}

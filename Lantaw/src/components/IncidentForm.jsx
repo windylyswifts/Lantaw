@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { supabase } from '../utils/SupabaseClient';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
-import { INCIDENT_TYPES, getIncidentConfig } from '../utils/incidentMarkers';
+import { BUTUAN_CENTER, INCIDENT_TYPES, getIncidentConfig } from '../utils/incidentMarkers';
 import 'leaflet/dist/leaflet.css';
 
-const DEFAULT_CENTER = { lat: 8.9475, lng: 125.5406 }; // Butuan City
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 function InteractiveLocationMarker({
   position,
@@ -16,7 +16,6 @@ function InteractiveLocationMarker({
   const map = useMap();
   const markerRef = useRef(null);
 
-  // Fly to coordinates ONLY when a fresh GPS capture requests it, then clear the request
   useEffect(() => {
     if (!pendingFlyCoords) return;
 
@@ -25,14 +24,12 @@ function InteractiveLocationMarker({
     onFlyComplete();
   }, [pendingFlyCoords, map, onFlyComplete]);
 
-  // Allow tapping/clicking anywhere on the map without altering zoom or pan
   useMapEvents({
     click(e) {
       onSelectLocation({ lat: e.latlng.lat, lng: e.latlng.lng });
     },
   });
 
-  // Allow dragging the existing marker without altering zoom or pan
   const dragHandlers = useMemo(
     () => ({
       dragend() {
@@ -72,6 +69,7 @@ export default function IncidentForm() {
   const [locationSource, setLocationSource] = useState(null); // 'gps' | 'manual' | null
   const [pendingFlyCoords, setPendingFlyCoords] = useState(null);
   const [locatingGps, setLocatingGps] = useState(false);
+  const gpsRequestIdRef = useRef(0);
 
   const [imageFile, setImageFile] = useState(null);
   const fileInputRef = useRef(null);
@@ -88,13 +86,33 @@ export default function IncidentForm() {
   };
 
   const handleImageChange = (e) => {
-    if (e.target.files && e.target.files.length > 0) {
-      setImageFile(e.target.files[0]);
-      if (status.success) setStatus((prev) => ({ ...prev, success: false }));
+    const file = e.target.files?.[0];
+    if (!file) {
+      setImageFile(null);
+      return;
     }
+
+    if (!file.type.startsWith('image/')) {
+      setStatus({ loading: false, error: 'Please select a valid image file.', success: false });
+      e.target.value = '';
+      setImageFile(null);
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_BYTES) {
+      setStatus({ loading: false, error: 'Image must be 5 MB or smaller.', success: false });
+      e.target.value = '';
+      setImageFile(null);
+      return;
+    }
+
+    setImageFile(file);
+    setStatus((prev) => ({ ...prev, error: null, success: false }));
   };
 
   const handleManualLocationSelect = useCallback((coords) => {
+    gpsRequestIdRef.current += 1; // Invalidate any in-flight GPS callback
+    setLocatingGps(false);
     setLocation({ lat: coords.lat, lng: coords.lng });
     setLocationSource('manual');
     setStatus((prev) => ({ ...prev, error: null, success: false }));
@@ -115,10 +133,12 @@ export default function IncidentForm() {
       return;
     }
 
+    const requestId = ++gpsRequestIdRef.current;
     setLocatingGps(true);
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        if (requestId !== gpsRequestIdRef.current) return;
         const coords = {
           lat: position.coords.latitude,
           lng: position.coords.longitude,
@@ -129,6 +149,7 @@ export default function IncidentForm() {
         setLocatingGps(false);
       },
       () => {
+        if (requestId !== gpsRequestIdRef.current) return;
         setLocatingGps(false);
         setStatus((prev) => ({
           ...prev,
@@ -142,6 +163,16 @@ export default function IncidentForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (status.loading) return;
+
+    const cleanDescription = formData.description.trim();
+    if (!cleanDescription) {
+      setStatus((prev) => ({
+        ...prev,
+        error: 'Please enter a brief description of the incident.',
+      }));
+      return;
+    }
 
     if (!hasValidLocation) {
       setStatus((prev) => ({
@@ -161,12 +192,13 @@ export default function IncidentForm() {
     }
 
     setStatus({ loading: true, error: null, success: false });
+    let uploadedFileName = null;
 
     try {
       let finalImageUrl = null;
 
       if (imageFile) {
-        const fileExt = imageFile.name.split('.').pop();
+        const fileExt = imageFile.name.split('.').pop()?.toLowerCase() || 'jpg';
         const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
 
         const { error: uploadError } = await supabase.storage
@@ -174,6 +206,7 @@ export default function IncidentForm() {
           .upload(fileName, imageFile);
 
         if (uploadError) throw new Error(`Image upload failed: ${uploadError.message}`);
+        uploadedFileName = fileName;
 
         const { data: publicUrlData } = supabase.storage
           .from('incident_images')
@@ -185,7 +218,7 @@ export default function IncidentForm() {
       const { error: dbError } = await supabase.from('incidents').insert([
         {
           incident_type: formData.incident_type,
-          description: formData.description.trim(),
+          description: cleanDescription,
           contact_number: formData.contact_number.trim() || null,
           latitude: location.lat,
           longitude: location.lng,
@@ -201,11 +234,11 @@ export default function IncidentForm() {
       setLocationSource(null);
       setPendingFlyCoords(null);
       setImageFile(null);
-
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (error) {
+      if (uploadedFileName) {
+        await supabase.storage.from('incident_images').remove([uploadedFileName]);
+      }
       setStatus({ loading: false, error: error.message, success: false });
     }
   };
@@ -259,86 +292,86 @@ export default function IncidentForm() {
               />
             </div>
 
-        <div className="form-control">
-          <label className="label">
-            <span className="label-text">Contact Number (Optional)</span>
-          </label>
-          <input
-            type="tel"
-            name="contact_number"
-            value={formData.contact_number}
-            onChange={handleChange}
-            placeholder="09123456789"
-            className="input input-bordered w-full"
-          />
-        </div>
-
-        <div className="form-control">
-          <label className="label">
-            <span className="label-text">Upload Photo (Optional)</span>
-          </label>
-          <input
-            ref={fileInputRef}
-            id="image-upload"
-            type="file"
-            accept="image/*"
-            onChange={handleImageChange}
-            className="file-input file-input-bordered w-full"
-          />
-        </div>
-
-        <div className="form-control space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="label py-0">
-              <span className="label-text">Location (Required)</span>
-            </label>
-            {hasValidLocation && (
-              <span className="text-xs font-mono text-base-content/70">
-                {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
-              </span>
-            )}
-          </div>
-
-          <p className="text-xs text-base-content/70">
-            Use your current GPS location, or tap anywhere on the map and drag the pin to mark the exact spot.
-          </p>
-
-          <div className="h-56 w-full rounded-lg overflow-hidden border border-base-300 z-0 relative">
-            <MapContainer
-              center={DEFAULT_CENTER}
-              zoom={13}
-              scrollWheelZoom={true}
-              style={{ height: '100%', width: '100%', zIndex: 0 }}
-            >
-              <TileLayer
-                attribution="&copy; OpenStreetMap"
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text">Contact Number (Optional)</span>
+              </label>
+              <input
+                type="tel"
+                name="contact_number"
+                value={formData.contact_number}
+                onChange={handleChange}
+                placeholder="09123456789"
+                className="input input-bordered w-full"
               />
-              <InteractiveLocationMarker
-                position={location}
-                icon={activeMarkerIcon}
-                pendingFlyCoords={pendingFlyCoords}
-                onFlyComplete={handleFlyComplete}
-                onSelectLocation={handleManualLocationSelect}
-              />
-            </MapContainer>
-          </div>
+            </div>
 
-          <button
-            type="button"
-            onClick={handleGetLocation}
-            disabled={locatingGps}
-            className={`btn w-full ${hasValidLocation ? 'btn-success' : 'btn-outline'}`}
-          >
-            {locatingGps
-              ? 'Locating GPS...'
-              : hasValidLocation
-              ? locationSource === 'gps'
-                ? 'GPS Location Captured ✓ (Tap to Re-center)'
-                : 'Manual Pin Placed ✓ (Or Use GPS)'
-              : '📍 Get My Current Location'}
-          </button>
-        </div>
+            <div className="form-control">
+              <label className="label">
+                <span className="label-text">Upload Photo (Optional, max 5 MB)</span>
+              </label>
+              <input
+                ref={fileInputRef}
+                id="image-upload"
+                type="file"
+                accept="image/*"
+                onChange={handleImageChange}
+                className="file-input file-input-bordered w-full"
+              />
+            </div>
+
+            <div className="form-control space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="label py-0">
+                  <span className="label-text">Location (Required)</span>
+                </label>
+                {hasValidLocation && (
+                  <span className="text-xs font-mono text-base-content/70">
+                    {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-base-content/70">
+                Use your current GPS location, or tap anywhere on the map and drag the pin to mark the exact spot.
+              </p>
+
+              <div className="h-56 w-full rounded-lg overflow-hidden border border-base-300 z-0 relative">
+                <MapContainer
+                  center={BUTUAN_CENTER}
+                  zoom={13}
+                  scrollWheelZoom={true}
+                  style={{ height: '100%', width: '100%', zIndex: 0 }}
+                >
+                  <TileLayer
+                    attribution="&copy; OpenStreetMap"
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  <InteractiveLocationMarker
+                    position={location}
+                    icon={activeMarkerIcon}
+                    pendingFlyCoords={pendingFlyCoords}
+                    onFlyComplete={handleFlyComplete}
+                    onSelectLocation={handleManualLocationSelect}
+                  />
+                </MapContainer>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleGetLocation}
+                disabled={locatingGps}
+                className={`btn w-full ${hasValidLocation ? 'btn-success' : 'btn-outline'}`}
+              >
+                {locatingGps
+                  ? 'Locating GPS...'
+                  : hasValidLocation
+                  ? locationSource === 'gps'
+                    ? 'GPS Location Captured ✓ (Tap to Re-center)'
+                    : 'Manual Pin Placed ✓ (Or Use GPS)'
+                  : '📍 Get My Current Location'}
+              </button>
+            </div>
 
             <button
               type="submit"

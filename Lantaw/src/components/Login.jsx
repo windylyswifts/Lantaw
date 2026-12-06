@@ -9,6 +9,8 @@ export default function Login({ onLoginSuccess }) {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (loading) return;
+
     if (!supabase) {
       setError('Database connection missing.');
       return;
@@ -18,17 +20,16 @@ export default function Login({ onLoginSuccess }) {
     setError(null);
 
     const { data, error: authError } = await supabase.auth.signInWithPassword({
-      email,
+      email: email.trim(),
       password,
     });
 
+    setLoading(false);
+
     if (authError) {
       setError(authError.message);
-      setLoading(false);
-    } else {
-      // The onAuthStateChange listener in the Dashboard will automatically catch this success
-      setLoading(false);
-      if (onLoginSuccess) onLoginSuccess(data.session);
+    } else if (onLoginSuccess) {
+      onLoginSuccess(data.session);
     }
   };
 
@@ -42,29 +43,33 @@ export default function Login({ onLoginSuccess }) {
               Sign in to manage active incident reports
             </p>
           </div>
-          
+
           {error && <div className="alert alert-error text-sm">{error}</div>}
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="form-control">
-              <label className="label"><span className="label-text">Official Email</span></label>
-              <input 
-                type="email" 
-                value={email} 
-                onChange={(e) => setEmail(e.target.value)} 
-                required 
-                className="input input-bordered w-full" 
+              <label className="label">
+                <span className="label-text">Official Email</span>
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="input input-bordered w-full"
               />
             </div>
-            
+
             <div className="form-control">
-              <label className="label"><span className="label-text">Password</span></label>
-              <input 
-                type="password" 
-                value={password} 
-                onChange={(e) => setPassword(e.target.value)} 
-                required 
-                className="input input-bordered w-full" 
+              <label className="label">
+                <span className="label-text">Password</span>
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="input input-bordered w-full"
               />
             </div>
 

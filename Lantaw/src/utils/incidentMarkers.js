@@ -5,6 +5,8 @@ if (L?.Icon?.Default?.prototype?._getIconUrl) {
   delete L.Icon.Default.prototype._getIconUrl;
 }
 
+export const BUTUAN_CENTER = { lat: 8.9475, lng: 125.5406 };
+
 const createPinIcon = (fillHex, strokeHex = '#ffffff') => {
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 40" width="28" height="40">
