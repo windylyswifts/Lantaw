@@ -296,8 +296,10 @@ export default function AdminDashboard() {
                         {incident.incident_type}
                       </span>
                       <span
-                        className={`badge badge-xs ${
-                          incident.status === 'Pending' ? 'badge-warning' : 'badge-info text-white'
+                        className={`badge badge-xs font-semibold ${
+                          incident.status === 'Pending'
+                            ? 'bg-amber-100 text-amber-900 border-amber-300'
+                            : 'bg-sky-100 text-sky-900 border-sky-300'
                         }`}
                       >
                         {incident.status}
@@ -347,7 +349,7 @@ export default function AdminDashboard() {
             ) : (
               <button
                 onClick={() => setShowLoginView(true)}
-                className="btn btn-xs sm:btn-sm bg-white/10 hover:bg-white/20 text-white border-white/25"
+                className="btn btn-xs sm:btn-sm bg-slate-700 hover:bg-slate-600 text-white border-slate-500 font-medium"
               >
                 Responder
               </button>
@@ -357,28 +359,30 @@ export default function AdminDashboard() {
 
         {/* Telemetry Summary & Dual-Axis Filter Controls */}
         <div className="px-4 py-3 border-b border-base-300 bg-base-100 space-y-3">
-          {/* Quick Status Telemetry */}
+          {/* High-Contrast Status Telemetry */}
           <div className="grid grid-cols-3 gap-1.5 text-center">
-            <div className="bg-base-200/80 rounded px-2 py-1.5 border border-base-300">
-              <div className="text-[10px] uppercase text-base-content/60 font-semibold">Active</div>
-              <div className="text-sm font-bold">{incidents.length}</div>
+            <div className="bg-slate-100 rounded px-2 py-1.5 border border-slate-300">
+              <div className="text-[10px] uppercase text-slate-600 font-bold tracking-wide">
+                Active
+              </div>
+              <div className="text-base font-extrabold text-slate-900">{incidents.length}</div>
             </div>
-            <div className="bg-warning/10 rounded px-2 py-1.5 border border-warning/30">
-              <div className="text-[10px] uppercase text-warning-content/70 font-semibold">
+            <div className="bg-amber-50 rounded px-2 py-1.5 border border-amber-300">
+              <div className="text-[10px] uppercase text-amber-800 font-bold tracking-wide">
                 Pending
               </div>
-              <div className="text-sm font-bold text-warning">{statusCounts.Pending}</div>
+              <div className="text-base font-extrabold text-amber-700">{statusCounts.Pending}</div>
             </div>
-            <div className="bg-info/10 rounded px-2 py-1.5 border border-info/30">
-              <div className="text-[10px] uppercase text-info-content/70 font-semibold">
+            <div className="bg-sky-50 rounded px-2 py-1.5 border border-sky-300">
+              <div className="text-[10px] uppercase text-sky-800 font-bold tracking-wide">
                 Dispatched
               </div>
-              <div className="text-sm font-bold text-info">{statusCounts.Dispatched}</div>
+              <div className="text-base font-extrabold text-sky-700">{statusCounts.Dispatched}</div>
             </div>
           </div>
 
           <select
-            className="select select-bordered select-sm w-full bg-base-200 font-semibold"
+            className="select select-bordered select-sm w-full bg-base-200 font-semibold text-base-content"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             aria-label="Filter incidents by status"
@@ -483,24 +487,30 @@ export default function AdminDashboard() {
                         <select
                           disabled={updatingId === incident.id}
                           onClick={(e) => e.stopPropagation()}
-                          className={`select select-xs select-bordered font-semibold ${
+                          className={`select select-xs select-bordered font-bold ${
                             incident.status === 'Pending'
-                              ? 'border-warning bg-warning/10 text-warning'
-                              : 'border-info bg-info/10 text-info'
+                              ? 'bg-amber-50 text-amber-950 border-amber-400'
+                              : 'bg-sky-50 text-sky-950 border-sky-400'
                           }`}
                           value={incident.status}
                           onChange={(e) => handleStatusChange(incident.id, e.target.value)}
                         >
-                          <option value="Pending">Pending</option>
-                          <option value="Dispatched">Dispatched</option>
-                          <option value="Resolved">Mark Resolved</option>
+                          <option value="Pending" className="bg-white text-slate-900 font-medium">
+                            Pending
+                          </option>
+                          <option value="Dispatched" className="bg-white text-slate-900 font-medium">
+                            Dispatched
+                          </option>
+                          <option value="Resolved" className="bg-white text-emerald-800 font-semibold">
+                            Mark Resolved
+                          </option>
                         </select>
                       ) : (
                         <span
-                          className={`badge badge-sm font-medium ${
+                          className={`badge badge-sm font-semibold ${
                             incident.status === 'Pending'
-                              ? 'badge-warning'
-                              : 'badge-info text-white'
+                              ? 'bg-amber-100 text-amber-900 border-amber-300'
+                              : 'bg-sky-100 text-sky-900 border-sky-300'
                           }`}
                         >
                           {incident.status}

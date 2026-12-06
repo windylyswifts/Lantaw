@@ -270,7 +270,7 @@ export default function IncidentForm() {
           <div className="flex items-center gap-1.5 shrink-0">
             <Link
               to="/admin"
-              className="btn btn-xs sm:btn-sm bg-white/10 hover:bg-white/20 text-white border-white/25"
+              className="btn btn-xs sm:btn-sm bg-base-100 hover:bg-base-200 text-neutral border-0 font-semibold"
             >
               Live Map
             </Link>
