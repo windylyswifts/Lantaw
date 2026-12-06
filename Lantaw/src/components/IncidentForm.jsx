@@ -268,14 +268,18 @@ export default function IncidentForm() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <Link to="/admin" className="btn btn-xs sm:btn-sm btn-outline text-neutral-content">
+            <Link
+              to="/admin"
+              className="btn btn-xs sm:btn-sm bg-white/10 hover:bg-white/20 text-white border-white/25"
+            >
               Live Map
             </Link>
             <a
               href="tel:09217687287"
+              title="Call CDRRMD Emergency Hotline"
               className="btn btn-xs sm:btn-sm btn-error text-white font-semibold"
             >
-              0921 768 7287
+              SOS: 0921 768 7287
             </a>
           </div>
         </div>
@@ -294,8 +298,8 @@ export default function IncidentForm() {
                 role="alert"
                 className="alert alert-success text-sm py-2.5 flex items-center justify-between gap-2"
               >
-                <span>Report transmitted to CDRRMD.</span>
-                <Link to="/admin" className="btn btn-xs bg-white/90 text-success border-0">
+                <span className="font-medium">Report transmitted to CDRRMD.</span>
+                <Link to="/admin" className="btn btn-xs bg-white text-success border-0 font-bold">
                   View on Live Map →
                 </Link>
               </div>
@@ -343,7 +347,7 @@ export default function IncidentForm() {
                   </label>
                   <span
                     className={`badge badge-xs font-mono ${
-                      hasValidLocation ? 'badge-success' : 'badge-ghost'
+                      hasValidLocation ? 'badge-success text-white' : 'badge-ghost'
                     }`}
                   >
                     {hasValidLocation
@@ -383,8 +387,10 @@ export default function IncidentForm() {
                   type="button"
                   onClick={handleGetLocation}
                   disabled={locatingGps}
-                  className={`btn btn-sm sm:btn-md w-full ${
-                    hasValidLocation ? 'btn-success text-white' : 'btn-outline btn-primary'
+                  className={`btn btn-sm sm:btn-md w-full font-semibold ${
+                    hasValidLocation
+                      ? 'btn-success text-white'
+                      : 'btn-info btn-outline hover:text-white'
                   }`}
                 >
                   {locatingGps ? (
@@ -468,7 +474,7 @@ export default function IncidentForm() {
                   <button
                     type="button"
                     onClick={clearImage}
-                    className="btn btn-xs btn-neutral absolute top-2 right-2 shadow"
+                    className="btn btn-xs btn-error text-white absolute top-2 right-2 shadow"
                   >
                     Remove Photo
                   </button>
@@ -478,7 +484,7 @@ export default function IncidentForm() {
               <button
                 type="submit"
                 disabled={status.loading}
-                className="btn btn-primary w-full font-bold tracking-wide"
+                className="btn btn-primary w-full font-bold tracking-wide shadow-sm"
               >
                 {status.loading ? (
                   <>

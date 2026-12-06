@@ -236,7 +236,10 @@ export default function AdminDashboard() {
     return (
       <div className="relative min-h-screen bg-base-200">
         <div className="absolute top-4 left-4 z-50">
-          <button onClick={() => setShowLoginView(false)} className="btn btn-sm btn-ghost">
+          <button
+            onClick={() => setShowLoginView(false)}
+            className="btn btn-sm bg-base-100 border-base-300 shadow-xs"
+          >
             ← Back to Live Map
           </button>
         </div>
@@ -294,7 +297,7 @@ export default function AdminDashboard() {
                       </span>
                       <span
                         className={`badge badge-xs ${
-                          incident.status === 'Pending' ? 'badge-warning' : 'badge-info'
+                          incident.status === 'Pending' ? 'badge-warning' : 'badge-info text-white'
                         }`}
                       >
                         {incident.status}
@@ -333,7 +336,7 @@ export default function AdminDashboard() {
 
           <div className="flex items-center gap-1.5 shrink-0">
             {!session && (
-              <Link to="/" className="btn btn-xs sm:btn-sm btn-outline text-neutral-content">
+              <Link to="/" className="btn btn-xs sm:btn-sm btn-primary font-semibold">
                 + Report
               </Link>
             )}
@@ -344,7 +347,7 @@ export default function AdminDashboard() {
             ) : (
               <button
                 onClick={() => setShowLoginView(true)}
-                className="btn btn-xs sm:btn-sm btn-primary"
+                className="btn btn-xs sm:btn-sm bg-white/10 hover:bg-white/20 text-white border-white/25"
               >
                 Responder
               </button>
@@ -481,7 +484,9 @@ export default function AdminDashboard() {
                           disabled={updatingId === incident.id}
                           onClick={(e) => e.stopPropagation()}
                           className={`select select-xs select-bordered font-semibold ${
-                            incident.status === 'Pending' ? 'text-warning' : 'text-info'
+                            incident.status === 'Pending'
+                              ? 'border-warning bg-warning/10 text-warning'
+                              : 'border-info bg-info/10 text-info'
                           }`}
                           value={incident.status}
                           onChange={(e) => handleStatusChange(incident.id, e.target.value)}
@@ -493,7 +498,9 @@ export default function AdminDashboard() {
                       ) : (
                         <span
                           className={`badge badge-sm font-medium ${
-                            incident.status === 'Pending' ? 'badge-warning' : 'badge-info'
+                            incident.status === 'Pending'
+                              ? 'badge-warning'
+                              : 'badge-info text-white'
                           }`}
                         >
                           {incident.status}
