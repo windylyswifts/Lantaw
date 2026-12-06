@@ -377,7 +377,7 @@ export default function IncidentForm() {
                   </MapContainer>
 
                   {!hasValidLocation && (
-                    <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-[400] bg-base-100/90 backdrop-blur-xs border border-base-300 rounded px-2.5 py-1 text-center text-[11px] font-medium shadow-xs">
+                    <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-400 bg-base-100/90 backdrop-blur-xs border border-base-300 rounded px-2.5 py-1 text-center text-[11px] font-medium shadow-xs">
                       Tap anywhere on the map or use GPS below
                     </div>
                   )}
