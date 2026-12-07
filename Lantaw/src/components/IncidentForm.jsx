@@ -267,21 +267,12 @@ export default function IncidentForm() {
             <h1 className="text-lg font-bold leading-tight">Incident Reporting</h1>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Link
-              to="/admin"
-              className="btn btn-xs sm:btn-sm bg-base-100 hover:bg-base-200 text-neutral border-0 font-semibold"
-            >
-              Live Map
-            </Link>
-            <a
-              href="tel:09217687287"
-              title="Call CDRRMD Emergency Hotline"
-              className="btn btn-xs sm:btn-sm btn-error text-white font-semibold"
-            >
-              SOS: 0921 768 7287
-            </a>
-          </div>
+          <Link
+            to="/admin"
+            className="btn btn-xs sm:btn-sm bg-base-100 hover:bg-base-200 text-neutral border-0 font-semibold shrink-0"
+          >
+            Live Map
+          </Link>
         </div>
 
         {/* Main Form Card */}

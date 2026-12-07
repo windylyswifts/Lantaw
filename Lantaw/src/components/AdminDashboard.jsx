@@ -289,7 +289,7 @@ export default function AdminDashboard() {
                 icon={icon}
               >
                 <Popup>
-                  <div className="space-y-1 min-w-40">
+                  <div className="space-y-1 min-w-160px">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-sm flex items-center gap-1.5">
                         <span className={`w-2 h-2 rounded-full ${dotClass}`} />
@@ -356,6 +356,21 @@ export default function AdminDashboard() {
             )}
           </div>
         </div>
+
+        {/* Responder Dispatch Line Quick-Action (Authenticated Only) */}
+        {session && (
+          <div className="px-4 py-2 bg-red-50 border-b border-red-200 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-red-900">
+              CDRRMD Dispatch Line
+            </span>
+            <a
+              href="tel:09217687287"
+              className="btn btn-xs btn-error text-white font-semibold"
+            >
+              Call 0921 768 7287
+            </a>
+          </div>
+        )}
 
         {/* Telemetry Summary & Dual-Axis Filter Controls */}
         <div className="px-4 py-3 border-b border-base-300 bg-base-100 space-y-3">
