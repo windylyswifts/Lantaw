@@ -1,0 +1,16 @@
+{
+  "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/map",
+      "destination": "/admin",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/((?!css/|js/|admin|index\\.html).*)",
+      "destination": "/index.html"
+    }
+  ]
+}

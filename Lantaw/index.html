@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Incident Reporting — Butuan City CDRRMD</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <main class="report-page">
+      <div class="report-container">
+        <!-- Civic Header Bar -->
+        <header class="civic-header">
+          <div>
+            <div class="civic-eyebrow">Butuan City CDRRMD</div>
+            <h1 class="civic-title">Incident Reporting</h1>
+          </div>
+          <a href="./admin.html" class="btn btn-sm btn-light">Live Map</a>
+        </header>
+
+        <!-- Main Form Card -->
+        <section class="card">
+          <div class="card-body">
+            <div id="error-alert" role="alert" class="alert alert-error hidden">
+              <span id="error-message"></span>
+            </div>
+
+            <div id="success-alert" role="alert" class="alert alert-success hidden">
+              <span><strong>Report transmitted to CDRRMD.</strong></span>
+              <a href="./admin.html" class="btn btn-xs btn-white-success">View on Live Map →</a>
+            </div>
+
+            <form id="incident-form" class="form-stack" novalidate>
+              <!-- Step 1: Tactile Incident Category Selector -->
+              <div class="form-group">
+                <label class="form-label">1. Select Emergency Type</label>
+                <div id="category-grid" class="category-grid" role="group" aria-label="Emergency Type"></div>
+              </div>
+
+              <!-- Step 2: Pin Location -->
+              <div class="form-group">
+                <div class="form-label-row">
+                  <label class="form-label">2. Pin Exact Location *</label>
+                  <span id="coords-badge" class="coords-badge">No pin placed</span>
+                </div>
+
+                <div class="report-map-wrapper">
+                  <div id="report-map"></div>
+                  <div id="map-overlay-tip" class="map-overlay-tip">
+                    Tap anywhere on the map or use GPS below
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  id="gps-btn"
+                  class="btn btn-sm btn-full btn-info-outline"
+                >
+                  Use My Current GPS Location
+                </button>
+              </div>
+
+              <!-- Step 3: Situational Details -->
+              <div class="form-group">
+                <label for="description" class="form-label">3. Situation Details *</label>
+                <textarea
+                  id="description"
+                  name="description"
+                  rows="3"
+                  required
+                  placeholder="Describe landmarks, water depth, trapped persons, or hazards..."
+                  class="textarea"
+                ></textarea>
+              </div>
+
+              <!-- Step 4: Optional Contact & Photo -->
+              <div class="two-col-grid">
+                <div class="form-group">
+                  <label for="contact_number" class="form-label-xs">
+                    Contact Number (Optional)
+                  </label>
+                  <input
+                    id="contact_number"
+                    type="tel"
+                    name="contact_number"
+                    placeholder="0912 345 6789"
+                    class="input input-sm"
+                  />
+                  <span class="form-hint">Visible only to authorized responders.</span>
+                </div>
+
+                <div class="form-group">
+                  <label for="image-upload" class="form-label-xs">
+                    Photo Proof (Max 5 MB)
+                  </label>
+                  <input
+                    id="image-upload"
+                    type="file"
+                    accept="image/*"
+                    class="file-input"
+                  />
+                </div>
+              </div>
+
+              <div id="image-preview-box" class="preview-box hidden">
+                <img id="image-preview-img" src="" alt="Selected incident preview" />
+                <button
+                  type="button"
+                  id="remove-image-btn"
+                  class="btn btn-xs btn-error preview-remove-btn"
+                >
+                  Remove Photo
+                </button>
+              </div>
+
+              <button type="submit" id="submit-btn" class="btn btn-primary btn-full">
+                Submit Incident Report
+              </button>
+            </form>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script type="module" src="./js/report.js"></script>
+  </body>
+</html>
