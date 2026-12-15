@@ -38,10 +38,21 @@
             </div>
 
             <form id="incident-form" class="form-stack" novalidate>
-              <!-- Step 1: Tactile Incident Category Selector -->
+              <!-- Step 1: Incident Type -->
               <div class="form-group">
-                <label class="form-label">1. Select Emergency Type</label>
-                <div id="category-grid" class="category-grid" role="group" aria-label="Emergency Type"></div>
+                <label for="incident-type" class="form-label">1. Incident Type *</label>
+                <div class="select-wrapper">
+                  <select id="incident-type" name="incident_type" class="select" required>
+                    <option value="" selected>Choose the type of incident</option>
+                    <option value="Fire">Fire</option>
+                    <option value="Flood">Flood</option>
+                    <option value="Landslide">Landslide</option>
+                    <option value="Medical">Medical</option>
+                    <option value="Rescue">Rescue</option>
+                    <option value="Other">Other</option>
+                  </select>
+                  <span class="select-arrow" aria-hidden="true"></span>
+                </div>
               </div>
 
               <!-- Step 2: Pin Location -->
@@ -67,17 +78,13 @@
                 </button>
               </div>
 
-              <!-- Step 3: Situational Details -->
-              <div class="form-group">
-                <label for="description" class="form-label">3. Situation Details *</label>
-                <textarea
-                  id="description"
-                  name="description"
-                  rows="3"
-                  required
-                  placeholder="Describe landmarks, water depth, trapped persons, or hazards..."
-                  class="textarea"
-                ></textarea>
+              <!-- Step 3: Conditional Situation Details -->
+              <div id="situation-details" class="situation-details" aria-hidden="true">
+                <div class="situation-details-header">
+                  <span class="form-label">3. Situation Details *</span>
+                  <span id="situation-type-badge" class="situation-type-badge"></span>
+                </div>
+                <div id="situation-fields" class="situation-fields"></div>
               </div>
 
               <!-- Step 4: Optional Contact & Photo -->

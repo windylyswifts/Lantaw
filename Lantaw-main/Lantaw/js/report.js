@@ -1,7 +1,6 @@
 import { supabase } from './supabaseClient.js';
 import {
   BUTUAN_CENTER,
-  INCIDENT_TYPES,
   getIncidentConfig,
 } from './incidentMarkers.js';
 
@@ -9,7 +8,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // --- APPLICATION STATE ---
 const state = {
-  incidentType: 'Flood',
+  incidentType: '',
   location: { lat: null, lng: null },
   locationSource: null, // 'gps' | 'manual' | null
   locatingGps: false,
@@ -22,11 +21,13 @@ const state = {
 // --- DOM REFERENCES ---
 const dom = {
   form: document.getElementById('incident-form'),
-  categoryGrid: document.getElementById('category-grid'),
+  incidentTypeSelect: document.getElementById('incident-type'),
+  situationDetails: document.getElementById('situation-details'),
+  situationFields: document.getElementById('situation-fields'),
+  situationTypeBadge: document.getElementById('situation-type-badge'),
   coordsBadge: document.getElementById('coords-badge'),
   mapOverlayTip: document.getElementById('map-overlay-tip'),
   gpsBtn: document.getElementById('gps-btn'),
-  descriptionInput: document.getElementById('description'),
   contactInput: document.getElementById('contact_number'),
   imageInput: document.getElementById('image-upload'),
   previewBox: document.getElementById('image-preview-box'),
@@ -166,33 +167,120 @@ function setSubmitting(loading) {
     : 'Submit Incident Report';
 }
 
-// --- STEP 1: CATEGORY BUTTONS ---
-function renderCategoryButtons() {
-  dom.categoryGrid.innerHTML = '';
+// --- STEP 1: INCIDENT TYPE & SITUATION DETAILS ---
+function fieldMarkup({ name, label, type = 'text', options = null, placeholder = '', full = false, number = false }) {
+  const controlId = `situation-${name}`;
+  const fullClass = full ? ' situation-field-full' : '';
 
-  INCIDENT_TYPES.forEach(({ type, hint, slug }) => {
-    const isSelected = state.incidentType === type;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `category-btn${isSelected ? ' selected' : ''}`;
-    btn.setAttribute('aria-pressed', String(isSelected));
-    btn.innerHTML = `
-      <div class="category-btn-title">
-        <span class="dot dot--${slug}"></span>
-        <span>${type}</span>
+  if (options) {
+    const optionMarkup = options
+      .map((option) => `<option value="${option}">${option}</option>`)
+      .join('');
+    return `
+      <div class="situation-field${fullClass}">
+        <label for="${controlId}" class="form-label-xs">${label} *</label>
+        <select id="${controlId}" name="${name}" class="select" required>
+          <option value="" selected>Choose an option</option>
+          ${optionMarkup}
+        </select>
       </div>
-      <div class="category-btn-hint">${hint}</div>
     `;
+  }
 
-    btn.addEventListener('click', () => {
-      state.incidentType = type;
-      setSuccess(false);
-      renderCategoryButtons();
-      syncMapMarker();
-    });
+  if (type === 'textarea') {
+    return `
+      <div class="situation-field${fullClass}">
+        <label for="${controlId}" class="form-label-xs">${label} *</label>
+        <textarea id="${controlId}" name="${name}" rows="3" required placeholder="${placeholder}" class="textarea"></textarea>
+      </div>
+    `;
+  }
 
-    dom.categoryGrid.appendChild(btn);
-  });
+  const numberAttributes = number ? ' min="1" inputmode="numeric"' : '';
+  return `
+    <div class="situation-field${fullClass}">
+      <label for="${controlId}" class="form-label-xs">${label} *</label>
+      <input id="${controlId}" name="${name}" type="${type}" required${numberAttributes} placeholder="${placeholder}" class="input" />
+    </div>
+  `;
+}
+
+function yesNoOptions() {
+  return ['Yes', 'No', 'Unknown'];
+}
+
+function getSituationFields(type) {
+  switch (type) {
+    case 'Fire':
+      return [
+        fieldMarkup({ name: 'fire_type', label: 'Type of fire or fire situation', placeholder: 'For example: structure, vehicle, grass fire' }),
+        fieldMarkup({ name: 'fire_severity', label: 'Estimated severity', options: ['Low', 'Moderate', 'High', 'Critical'] }),
+        fieldMarkup({ name: 'fire_ongoing', label: 'Is the fire still ongoing?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'fire_trapped', label: 'Are there people trapped?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'additional_description', label: 'Additional situation description', type: 'textarea', placeholder: 'Describe landmarks, hazards, smoke, or other important details', full: true }),
+      ];
+    case 'Flood':
+      return [
+        fieldMarkup({ name: 'flood_level', label: 'Flood water level', options: ['Low', 'Moderate', 'High'] }),
+        fieldMarkup({ name: 'houses_affected', label: 'Are nearby houses affected?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'flood_trapped', label: 'Are people trapped or stranded?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'evacuation_needed', label: 'Is evacuation needed?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'additional_description', label: 'Additional situation description', type: 'textarea', placeholder: 'Describe water depth, location, and immediate hazards', full: true }),
+      ];
+    case 'Landslide':
+      return [
+        fieldMarkup({ name: 'affected_area', label: 'Estimated affected area', placeholder: 'For example: 50 meters of road' }),
+        fieldMarkup({ name: 'houses_roads_affected', label: 'Are houses or roads affected?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'landslide_trapped', label: 'Are people trapped?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'landslide_ongoing', label: 'Is the landslide still ongoing?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'additional_description', label: 'Additional situation description', type: 'textarea', placeholder: 'Describe the location, debris, or blocked routes', full: true }),
+      ];
+    case 'Medical':
+      return [
+        fieldMarkup({ name: 'medical_type', label: 'Type of medical emergency', placeholder: 'For example: injury, childbirth, collapse' }),
+        fieldMarkup({ name: 'people_count', label: 'Number of people needing assistance', type: 'number', number: true }),
+        fieldMarkup({ name: 'patient_condition', label: 'Patient condition', options: ['Stable', 'Serious', 'Critical', 'Unknown'] }),
+        fieldMarkup({ name: 'ambulance_needed', label: 'Is an ambulance needed?', options: yesNoOptions() }),
+        fieldMarkup({ name: 'additional_description', label: 'Additional situation description', type: 'textarea', placeholder: 'Describe symptoms, injuries, or access information', full: true }),
+      ];
+    case 'Rescue':
+      return [
+        fieldMarkup({ name: 'rescue_type', label: 'Type of rescue needed', placeholder: 'For example: water, collapse, vehicle, or rope rescue' }),
+        fieldMarkup({ name: 'people_count', label: 'Number of people needing rescue', type: 'number', number: true }),
+        fieldMarkup({ name: 'affected_condition', label: 'Current situation of the affected individuals', placeholder: 'Describe their condition or immediate needs' }),
+        fieldMarkup({ name: 'location_accessibility', label: 'Location accessibility', options: ['Accessible', 'Limited access', 'Not accessible', 'Unknown'] }),
+        fieldMarkup({ name: 'additional_description', label: 'Additional situation description', type: 'textarea', placeholder: 'Describe obstacles, hazards, and nearby landmarks', full: true }),
+      ];
+    case 'Other':
+      return [
+        fieldMarkup({ name: 'other_emergency_type', label: 'Specify the type of emergency', placeholder: 'Enter the emergency category' }),
+        fieldMarkup({ name: 'other_situation', label: 'Describe the situation', type: 'textarea', placeholder: 'Describe what is happening', full: true }),
+        fieldMarkup({ name: 'additional_description', label: 'Additional situation description', type: 'textarea', placeholder: 'Add landmarks, hazards, or any supporting details', full: true }),
+      ];
+    default:
+      return [];
+  }
+}
+
+function hideSituationDetails() {
+  dom.situationDetails.classList.remove('open');
+  dom.situationDetails.classList.remove('hidden');
+  dom.situationDetails.setAttribute('aria-hidden', 'true');
+  dom.situationFields.innerHTML = '';
+  dom.situationTypeBadge.textContent = '';
+}
+
+function renderSituationDetails(type) {
+  if (!type) {
+    hideSituationDetails();
+    return;
+  }
+
+  dom.situationFields.innerHTML = getSituationFields(type).join('');
+  dom.situationTypeBadge.textContent = type;
+  dom.situationDetails.classList.remove('hidden');
+  dom.situationDetails.setAttribute('aria-hidden', 'false');
+  requestAnimationFrame(() => dom.situationDetails.classList.add('open'));
 }
 
 // --- EVENT LISTENERS ---
@@ -242,8 +330,16 @@ dom.gpsBtn.addEventListener('click', () => {
   );
 });
 
-dom.descriptionInput.addEventListener('input', () => setSuccess(false));
 dom.contactInput.addEventListener('input', () => setSuccess(false));
+dom.incidentTypeSelect.addEventListener('change', (e) => {
+  state.incidentType = e.target.value;
+  setSuccess(false);
+  renderSituationDetails(state.incidentType);
+  syncMapMarker();
+});
+
+dom.situationFields.addEventListener('input', () => setSuccess(false));
+dom.situationFields.addEventListener('change', () => setSuccess(false));
 
 dom.imageInput.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
@@ -283,11 +379,26 @@ dom.form.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (state.isSubmitting) return;
 
-  const cleanDescription = dom.descriptionInput.value.trim();
-  if (!cleanDescription) {
-    setError('Please enter a brief description of the incident.');
+  if (!state.incidentType) {
+    setError('Please choose the type of incident.');
     return;
   }
+
+  const situationControls = Array.from(dom.situationFields.querySelectorAll('[required]'));
+  const firstInvalidControl = situationControls.find(
+    (control) => !control.checkValidity() || !control.value.trim()
+  );
+  if (firstInvalidControl) {
+    firstInvalidControl.focus();
+    setError('Please complete all required situation details.');
+    return;
+  }
+
+  const detailLines = situationControls.map((control) => {
+    const label = dom.situationFields.querySelector(`label[for="${control.id}"]`)?.textContent.replace(/\s*\*\s*$/, '').trim();
+    return `- ${label}: ${control.value.trim()}`;
+  });
+  const cleanDescription = [`${state.incidentType} incident details`, ...detailLines].join('\n');
 
   if (!hasValidLocation()) {
     setError('Please capture your GPS location or tap the map to place a pin before submitting.');
@@ -343,14 +454,14 @@ dom.form.addEventListener('submit', async (e) => {
     if (dbError) throw dbError;
 
     // Reset form & map state on success
-    state.incidentType = 'Flood';
+    state.incidentType = '';
     state.location = { lat: null, lng: null };
     state.locationSource = null;
-    dom.descriptionInput.value = '';
+    dom.incidentTypeSelect.value = '';
     dom.contactInput.value = '';
 
     clearImage();
-    renderCategoryButtons();
+    hideSituationDetails();
     syncLocationUI();
     syncMapMarker();
     setSuccess(true);
@@ -365,5 +476,6 @@ dom.form.addEventListener('submit', async (e) => {
 });
 
 // --- INITIAL RENDER ---
-renderCategoryButtons();
+dom.incidentTypeSelect.value = '';
+hideSituationDetails();
 syncLocationUI();

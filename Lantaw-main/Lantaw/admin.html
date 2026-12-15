@@ -150,7 +150,33 @@
             <option value="All">Status: All Active Reports (0)</option>
             <option value="Pending">Status: Pending Only (0)</option>
             <option value="Dispatched">Status: Dispatched Only (0)</option>
+            <option value="Resolved">Status: Resolved Only (0)</option>
           </select>
+
+          <div class="management-filters">
+            <input
+              id="report-search"
+              type="search"
+              class="input input-sm"
+              placeholder="Search Report ID or location"
+              aria-label="Search reports by report ID or location"
+            />
+            <input
+              id="report-date-filter"
+              type="date"
+              class="input input-sm"
+              aria-label="Filter reports by date"
+            />
+            <select
+              id="verification-filter"
+              class="select select-sm"
+              aria-label="Filter reports by verification status"
+            >
+              <option value="All">Verification: All</option>
+              <option value="Pending Verification">Pending Verification</option>
+              <option value="Verified">Verified</option>
+            </select>
+          </div>
 
           <div>
             <div class="legend-header">
@@ -163,7 +189,11 @@
           </div>
         </section>
 
-        <!-- Incident Feed List -->
+        <!-- Categorized Incident Reports -->
+        <div class="reports-section-heading">
+          <span>Incident Reports</span>
+          <span class="reports-section-subtitle">By incident category</span>
+        </div>
         <section id="feed-list" class="feed-list"></section>
       </aside>
     </div>
@@ -173,6 +203,7 @@
       integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
       crossorigin=""
     ></script>
+    <script src="https://unpkg.com/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
     <script type="module" src="./js/admin.js"></script>
   </body>
 </html>

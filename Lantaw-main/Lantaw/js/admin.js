@@ -15,7 +15,12 @@ const state = {
   showLoginView: false,
   incidents: [],
   filterStatus: 'All',
+  searchQuery: '',
+  dateFilter: '',
+  verificationFilter: 'All',
   selectedTypes: new Set(ALL_INCIDENT_TYPE_NAMES),
+  openCategories: new Set(ALL_INCIDENT_TYPE_NAMES),
+  expandedIds: new Set(),
   focusedIncidentId: null,
   updatingId: null,
   isLoggingIn: false,
@@ -46,6 +51,9 @@ const dom = {
   statPending: document.getElementById('stat-pending'),
   statDispatched: document.getElementById('stat-dispatched'),
   statusFilter: document.getElementById('status-filter'),
+  reportSearch: document.getElementById('report-search'),
+  reportDateFilter: document.getElementById('report-date-filter'),
+  verificationFilter: document.getElementById('verification-filter'),
   resetTypesBtn: document.getElementById('reset-types-btn'),
   hazardPills: document.getElementById('hazard-pills'),
   feedList: document.getElementById('feed-list'),
@@ -94,9 +102,50 @@ function formatTimestamp(isoString) {
   });
 }
 
+function getVerificationStatus(incident) {
+  return incident.status === 'Pending' ? 'Pending Verification' : 'Verified';
+}
+
+function getLocationLabel(incident) {
+  return Number.isFinite(incident.latitude) && Number.isFinite(incident.longitude)
+    ? `${incident.latitude.toFixed(5)}, ${incident.longitude.toFixed(5)}`
+    : 'Location unavailable';
+}
+
+function matchesIncidentFilters(incident) {
+  if (!state.selectedTypes.has(incident.incident_type)) return false;
+
+  if (state.filterStatus !== 'All' && incident.status !== state.filterStatus) {
+    return false;
+  }
+
+  if (
+    state.verificationFilter !== 'All' &&
+    getVerificationStatus(incident) !== state.verificationFilter
+  ) {
+    return false;
+  }
+
+  if (state.dateFilter && incident.created_at) {
+    if (!incident.created_at.startsWith(state.dateFilter)) return false;
+  }
+
+  if (state.searchQuery) {
+    const searchable = [
+      incident.id,
+      getLocationLabel(incident),
+      incident.incident_type,
+      incident.description,
+    ].join(' ').toLowerCase();
+    if (!searchable.includes(state.searchQuery)) return false;
+  }
+
+  return true;
+}
+
 function computeFilteredData() {
   const typeCounts = Object.fromEntries(ALL_INCIDENT_TYPE_NAMES.map((t) => [t, 0]));
-  const statusCounts = { Pending: 0, Dispatched: 0 };
+  const statusCounts = { Pending: 0, Dispatched: 0, Resolved: 0 };
   const displayedIncidents = [];
 
   for (const inc of state.incidents) {
@@ -104,15 +153,11 @@ function computeFilteredData() {
       statusCounts[inc.status] += 1;
     }
 
-    const matchesStatus =
-      state.filterStatus === 'All' || inc.status === state.filterStatus;
-    if (!matchesStatus) continue;
-
     if (Object.hasOwn(typeCounts, inc.incident_type)) {
       typeCounts[inc.incident_type] += 1;
     }
 
-    if (state.selectedTypes.has(inc.incident_type)) {
+    if (matchesIncidentFilters(inc)) {
       displayedIncidents.push(inc);
     }
   }
@@ -168,6 +213,7 @@ function renderDashboard() {
   dom.statusFilter.options[0].textContent = `Status: All Active Reports (${state.incidents.length})`;
   dom.statusFilter.options[1].textContent = `Status: Pending Only (${statusCounts.Pending})`;
   dom.statusFilter.options[2].textContent = `Status: Dispatched Only (${statusCounts.Dispatched})`;
+  dom.statusFilter.options[3].textContent = `Status: Resolved Only (${statusCounts.Resolved})`;
   dom.statusFilter.value = state.filterStatus;
 
   // Hazard Pills
@@ -244,139 +290,333 @@ function renderDashboard() {
       .addTo(markerLayer);
   });
 
-  // Incident Feed Cards
+  // Categorized Incident Reports
   dom.feedList.innerHTML = '';
 
-  if (displayedIncidents.length === 0) {
-    const emptyState = document.createElement('div');
-    emptyState.style.cssText = 'text-align: center; padding: 2.5rem 0;';
+  INCIDENT_TYPES.forEach(({ type, slug }) => {
+    if (!state.selectedTypes.has(type)) return;
 
-    const label = state.filterStatus === 'All' ? 'active' : state.filterStatus.toLowerCase();
-    emptyState.innerHTML = `
-      <p style="margin: 0 0 0.5rem; font-size: 0.875rem; opacity: 0.6;">
-        No matching ${escapeHtml(label)} incidents found.
-      </p>
+    const categoryReports = displayedIncidents.filter(
+      (incident) => incident.incident_type === type
+    );
+    const totalReports = typeCounts[type] ?? 0;
+    const isOpen = state.openCategories.has(type);
+    const category = document.createElement('section');
+    category.className = `report-category border-l--${slug}`;
+
+    const header = document.createElement('div');
+    header.className = 'report-category-header';
+    header.innerHTML = `
+      <button type="button" class="category-toggle" aria-expanded="${isOpen}">
+        <span class="dot dot--${slug}"></span>
+        <span>${escapeHtml(type)}</span>
+        <span class="category-count">${totalReports} ${totalReports === 1 ? 'Report' : 'Reports'}</span>
+      </button>
+      ${isAuthed ? '<button type="button" class="btn btn-xs btn-outline-primary category-download">Download All CSV</button>' : ''}
     `;
 
-    if (isTypeFiltered) {
-      const resetBtn = document.createElement('button');
-      resetBtn.type = 'button';
-      resetBtn.className = 'btn btn-xs btn-outline-primary';
-      resetBtn.textContent = 'Reset Hazard Filter';
-      resetBtn.addEventListener('click', () => {
-        state.selectedTypes = new Set(ALL_INCIDENT_TYPE_NAMES);
-        renderDashboard();
-      });
-      emptyState.appendChild(resetBtn);
-    }
-
-    dom.feedList.appendChild(emptyState);
-    return;
-  }
-
-  displayedIncidents.forEach((incident) => {
-    const { slug } = getIncidentConfig(incident.incident_type);
-    const isFocused = state.focusedIncidentId === incident.id;
-
-    const card = document.createElement('article');
-    card.className = `incident-card border-l--${slug}${isFocused ? ' focused' : ''}`;
-
-    card.addEventListener('click', () => {
-      state.focusedIncidentId = incident.id;
-      if (
-        map &&
-        Number.isFinite(incident.latitude) &&
-        Number.isFinite(incident.longitude)
-      ) {
-        map.flyTo(
-          [incident.latitude, incident.longitude],
-          Math.max(map.getZoom(), 16),
-          { animate: true }
-        );
+    header.querySelector('.category-toggle').addEventListener('click', () => {
+      if (state.openCategories.has(type)) {
+        state.openCategories.delete(type);
+      } else {
+        state.openCategories.add(type);
       }
       renderDashboard();
     });
 
-    const topRow = document.createElement('div');
-    topRow.className = 'incident-card-top';
-    topRow.innerHTML = `
-      <h3 class="incident-card-title">
-        <span class="dot dot--${slug}"></span>
-        <span>${escapeHtml(incident.incident_type)}</span>
-      </h3>
-    `;
+    const downloadAllButton = header.querySelector('.category-download');
+    if (downloadAllButton) {
+      downloadAllButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        downloadCategoryCsv(type, categoryReports);
+      });
+    }
 
-    if (isAuthed) {
-      const select = document.createElement('select');
-      select.disabled = state.updatingId === incident.id;
-      select.className = `select select-xs ${
-        incident.status === 'Pending'
-          ? 'status-select--pending'
-          : 'status-select--dispatched'
-      }`;
-      select.innerHTML = `
-        <option value="Pending">Pending</option>
-        <option value="Dispatched">Dispatched</option>
-        <option value="Resolved">Mark Resolved</option>
-      `;
-      select.value = incident.status;
+    category.appendChild(header);
 
-      select.addEventListener('click', (e) => e.stopPropagation());
-      select.addEventListener('change', (e) =>
-        handleStatusChange(incident.id, e.target.value)
-      );
-      topRow.appendChild(select);
+    const body = document.createElement('div');
+    body.className = `report-category-body${isOpen ? ' open' : ''}`;
+
+    if (categoryReports.length === 0) {
+      body.innerHTML = '<div class="category-empty">No matching reports in this category.</div>';
     } else {
-      const badge = document.createElement('span');
-      badge.className = `status-badge ${
-        incident.status === 'Pending'
-          ? 'status-badge--pending'
-          : 'status-badge--dispatched'
-      }`;
-      badge.textContent = incident.status;
-      topRow.appendChild(badge);
+      categoryReports.forEach((incident) => {
+        body.appendChild(createIncidentReportCard(incident, isAuthed));
+      });
     }
 
-    card.appendChild(topRow);
-
-    const descEl = document.createElement('p');
-    descEl.className = 'incident-desc';
-    descEl.textContent = incident.description || '';
-    card.appendChild(descEl);
-
-    if (isAuthed && incident.contact_number) {
-      const contactWrap = document.createElement('div');
-      contactWrap.addEventListener('click', (e) => e.stopPropagation());
-      contactWrap.innerHTML = `
-        <a href="tel:${escapeHtml(incident.contact_number)}" class="reporter-link">
-          <span>Call Reporter:</span>
-          <span style="font-family: ui-monospace, monospace;">${escapeHtml(incident.contact_number)}</span>
-        </a>
-      `;
-      card.appendChild(contactWrap);
-    }
-
-    if (incident.image_url) {
-      const img = document.createElement('img');
-      img.src = incident.image_url;
-      img.alt = 'Incident proof';
-      img.loading = 'lazy';
-      img.className = 'incident-photo';
-      card.appendChild(img);
-    }
-
-    const meta = document.createElement('div');
-    meta.className = 'incident-meta';
-    const latStr = Number.isFinite(incident.latitude) ? incident.latitude.toFixed(4) : '—';
-    const lngStr = Number.isFinite(incident.longitude) ? incident.longitude.toFixed(4) : '—';
-    meta.innerHTML = `
-      <span style="font-family: ui-monospace, monospace;">${latStr}, ${lngStr}</span>
-      <span>${escapeHtml(formatTimestamp(incident.created_at))}</span>
-    `;
-    card.appendChild(meta);
-
-    dom.feedList.appendChild(card);
+    category.appendChild(body);
+    dom.feedList.appendChild(category);
   });
+}
+
+function createIncidentReportCard(incident, isAuthed) {
+  const { slug } = getIncidentConfig(incident.incident_type);
+  const isFocused = state.focusedIncidentId === incident.id;
+  const isExpanded = state.expandedIds.has(incident.id);
+  const card = document.createElement('article');
+  card.className = `incident-card border-l--${slug}${isFocused ? ' focused' : ''}`;
+
+  card.addEventListener('click', () => {
+    state.focusedIncidentId = incident.id;
+    if (
+      map &&
+      Number.isFinite(incident.latitude) &&
+      Number.isFinite(incident.longitude)
+    ) {
+      map.flyTo(
+        [incident.latitude, incident.longitude],
+        Math.max(map.getZoom(), 16),
+        { animate: true }
+      );
+    }
+  });
+
+  const topRow = document.createElement('div');
+  topRow.className = 'incident-card-top';
+  topRow.innerHTML = `
+    <h3 class="incident-card-title">
+      <span class="dot dot--${slug}"></span>
+      <span>Report ${escapeHtml(incident.id ? incident.id.slice(0, 8).toUpperCase() : 'Unavailable')}</span>
+    </h3>
+  `;
+
+  if (isAuthed) {
+    const select = document.createElement('select');
+    select.disabled = state.updatingId === incident.id;
+    select.className = `select select-xs ${
+      incident.status === 'Pending'
+        ? 'status-select--pending'
+        : 'status-select--dispatched'
+    }`;
+    select.innerHTML = `
+      <option value="Pending">Pending</option>
+      <option value="Dispatched">Dispatched</option>
+      <option value="Resolved">Mark Resolved</option>
+    `;
+    select.value = incident.status;
+    select.addEventListener('click', (event) => event.stopPropagation());
+    select.addEventListener('change', (event) =>
+      handleStatusChange(incident.id, event.target.value)
+    );
+    topRow.appendChild(select);
+  } else {
+    const badge = document.createElement('span');
+    badge.className = `status-badge ${
+      incident.status === 'Pending'
+        ? 'status-badge--pending'
+        : 'status-badge--dispatched'
+    }`;
+    badge.textContent = incident.status;
+    topRow.appendChild(badge);
+  }
+  card.appendChild(topRow);
+
+  const summary = document.createElement('div');
+  summary.className = 'incident-summary';
+  summary.innerHTML = `
+    <span><strong>Type:</strong> ${escapeHtml(incident.incident_type)}</span>
+    <span><strong>Location:</strong> ${escapeHtml(getLocationLabel(incident))}</span>
+    <span><strong>Reported:</strong> ${escapeHtml(formatTimestamp(incident.created_at))}</span>
+    <span><strong>Verification:</strong> ${escapeHtml(getVerificationStatus(incident))}</span>
+  `;
+  card.appendChild(summary);
+
+  const descEl = document.createElement('p');
+  descEl.className = 'incident-desc';
+  descEl.textContent = incident.description || 'Situation details unavailable.';
+  card.appendChild(descEl);
+
+  if (isAuthed && incident.contact_number) {
+    const contactWrap = document.createElement('div');
+    contactWrap.addEventListener('click', (event) => event.stopPropagation());
+    contactWrap.innerHTML = `
+      <a href="tel:${escapeHtml(incident.contact_number)}" class="reporter-link">
+        <span>Authorized Reporter Contact:</span>
+        <span style="font-family: ui-monospace, monospace;">${escapeHtml(incident.contact_number)}</span>
+      </a>
+    `;
+    card.appendChild(contactWrap);
+  }
+
+  if (incident.image_url) {
+    const img = document.createElement('img');
+    img.src = incident.image_url;
+    img.alt = 'Incident proof';
+    img.loading = 'lazy';
+    img.className = 'incident-photo';
+    card.appendChild(img);
+  }
+
+  const details = document.createElement('div');
+  details.className = `incident-details${isExpanded ? ' open' : ''}`;
+  details.innerHTML = `
+    <div><strong>Full Report ID:</strong> ${escapeHtml(incident.id || 'Unavailable')}</div>
+    <div><strong>Incident Status:</strong> ${escapeHtml(incident.status || 'Unavailable')}</div>
+  `;
+  card.appendChild(details);
+
+  const actions = document.createElement('div');
+  actions.className = 'incident-actions';
+  const viewButton = document.createElement('button');
+  viewButton.type = 'button';
+  viewButton.className = 'btn btn-xs btn-outline-primary';
+  viewButton.textContent = isExpanded ? 'Hide Details' : 'View Details';
+  viewButton.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (state.expandedIds.has(incident.id)) {
+      state.expandedIds.delete(incident.id);
+    } else {
+      state.expandedIds.add(incident.id);
+    }
+    renderDashboard();
+  });
+  actions.appendChild(viewButton);
+
+  if (isAuthed) {
+    const downloadButton = document.createElement('button');
+    downloadButton.type = 'button';
+    downloadButton.className = 'btn btn-xs btn-primary';
+    downloadButton.textContent = 'Download PDF';
+    downloadButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      downloadIncidentPdf(incident);
+    });
+    actions.appendChild(downloadButton);
+  }
+
+  card.appendChild(actions);
+  return card;
+}
+
+function safeFilenamePart(value) {
+  return String(value || 'Unknown').replace(/[^a-z0-9]+/gi, '_').replace(/^_|_$/g, '');
+}
+
+function getIncidentReportNumber(incident) {
+  const source = String(incident.id || '0000');
+  return source.replace(/[^a-zA-Z0-9]/g, '').slice(-6).padStart(6, '0').toUpperCase();
+}
+
+function downloadIncidentPdf(incident) {
+  if (!state.session || !window.jspdf) {
+    alert('PDF downloads are available only for authorized responders.');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const margin = 18;
+  let y = 20;
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(18);
+  pdf.text('LANTAW Emergency Response', margin, y);
+  y += 8;
+  pdf.setFontSize(12);
+  pdf.text(`${incident.incident_type} Incident Report`, margin, y);
+  y += 10;
+
+  pdf.setDrawColor(75, 107, 251);
+  pdf.setLineWidth(0.8);
+  pdf.line(margin, y, 192, y);
+  y += 9;
+
+  const rows = [
+    ['Report ID', incident.id || 'Unavailable'],
+    ['Incident Type', incident.incident_type || 'Unavailable'],
+    ['Date and Time Reported', formatTimestamp(incident.created_at) || 'Unavailable'],
+    ['Location', getLocationLabel(incident)],
+    ['Verification Status', getVerificationStatus(incident)],
+    ['Incident Status', incident.status || 'Unavailable'],
+  ];
+  if (incident.contact_number) rows.push(['Authorized Reporter Contact', incident.contact_number]);
+
+  pdf.setFontSize(10);
+  rows.forEach(([label, value]) => {
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(`${label}:`, margin, y);
+    pdf.setFont('helvetica', 'normal');
+    const wrapped = pdf.splitTextToSize(String(value), 130);
+    pdf.text(wrapped, 62, y);
+    y += 6 * wrapped.length + 2;
+  });
+
+  y += 3;
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('Situation Details / Description:', margin, y);
+  y += 7;
+  pdf.setFont('helvetica', 'normal');
+  const description = pdf.splitTextToSize(incident.description || 'Unavailable', 174);
+  description.forEach((line) => {
+    if (y > 275) {
+      pdf.addPage();
+      y = 20;
+    }
+    pdf.text(line, margin, y);
+    y += 6;
+  });
+
+  const filename = `Lantaw_${safeFilenamePart(incident.incident_type)}_Report_${getIncidentReportNumber(incident)}.pdf`;
+  pdf.save(filename);
+}
+
+function csvValue(value) {
+  let text = value == null ? '' : String(value);
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function downloadCategoryCsv(type, reports) {
+  if (!state.session) {
+    alert('CSV downloads are available only for authorized responders.');
+    return;
+  }
+
+  const headers = [
+    'Report ID',
+    'Incident Type',
+    'Date and Time Reported',
+    'Location',
+    'Situation Details',
+    'Verification Status',
+    'Incident Status',
+  ];
+  if (reports.some((incident) => incident.contact_number)) {
+    headers.push('Authorized Reporter Contact');
+  }
+
+  const rows = reports.map((incident) => {
+    const values = [
+      incident.id || '',
+      incident.incident_type || '',
+      formatTimestamp(incident.created_at),
+      getLocationLabel(incident),
+      incident.description || '',
+      getVerificationStatus(incident),
+      incident.status || '',
+    ];
+    if (headers.includes('Authorized Reporter Contact')) {
+      values.push(incident.contact_number || '');
+    }
+    return values.map(csvValue).join(',');
+  });
+
+  const csv = [
+    'Lantaw Emergency Response',
+    headers.map(csvValue).join(','),
+    ...rows,
+  ].join('\r\n');
+
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `Lantaw_${safeFilenamePart(type)}_Reports.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 // --- SUPABASE ACTIONS & REALTIME ---
@@ -496,6 +736,21 @@ dom.headerLogoutBtn.addEventListener('click', async () => {
 
 dom.statusFilter.addEventListener('change', (e) => {
   state.filterStatus = e.target.value;
+  renderDashboard();
+});
+
+dom.reportSearch.addEventListener('input', (event) => {
+  state.searchQuery = event.target.value.trim().toLowerCase();
+  renderDashboard();
+});
+
+dom.reportDateFilter.addEventListener('change', (event) => {
+  state.dateFilter = event.target.value;
+  renderDashboard();
+});
+
+dom.verificationFilter.addEventListener('change', (event) => {
+  state.verificationFilter = event.target.value;
   renderDashboard();
 });
 

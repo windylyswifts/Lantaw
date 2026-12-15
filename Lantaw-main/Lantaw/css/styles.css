@@ -412,6 +412,92 @@ body {
   line-height: 1.25;
 }
 
+.select-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.select-wrapper .select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.5rem;
+  cursor: pointer;
+}
+
+.select-arrow {
+  position: absolute;
+  right: 0.85rem;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid #64748b;
+  border-bottom: 2px solid #64748b;
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
+}
+
+.situation-details {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: 0 0.75rem;
+  transition:
+    max-height 0.35s ease,
+    opacity 0.25s ease,
+    padding 0.35s ease,
+    border-color 0.25s ease,
+    background-color 0.25s ease;
+}
+
+.situation-details.open {
+  max-height: 60rem;
+  opacity: 1;
+  border-color: var(--base-300);
+  background-color: rgb(242 244 247 / 0.55);
+  padding: 0.75rem;
+  overflow: visible;
+}
+
+.situation-details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.625rem;
+}
+
+.situation-type-badge {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--primary);
+  background-color: rgb(75 107 251 / 0.1);
+  border-radius: 9999px;
+  padding: 0.125rem 0.5rem;
+}
+
+.situation-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.625rem;
+}
+
+@media (min-width: 640px) {
+  .situation-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .situation-field-full {
+    grid-column: 1 / -1;
+  }
+}
+
+.situation-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 .coords-badge {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.6875rem;
@@ -535,6 +621,142 @@ body {
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
+}
+
+.management-filters {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.375rem;
+}
+
+.reports-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem 0;
+  background: rgb(242 244 247 / 0.6);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.reports-section-subtitle {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: rgb(24 26 42 / 0.55);
+}
+
+@media (min-width: 640px) {
+  .management-filters {
+    grid-template-columns: minmax(0, 1fr) 9.5rem 10.5rem;
+  }
+}
+
+.report-category {
+  border: 1px solid var(--base-300);
+  border-radius: var(--radius-md);
+  background: var(--base-100);
+  overflow: hidden;
+  margin-bottom: 0.625rem;
+}
+
+.report-category-header {
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.625rem;
+  background: rgb(242 244 247 / 0.75);
+}
+
+.category-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--base-content);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: left;
+}
+
+.category-toggle::after {
+  content: '';
+  width: 0.42rem;
+  height: 0.42rem;
+  margin-left: auto;
+  border-right: 2px solid #64748b;
+  border-bottom: 2px solid #64748b;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.category-toggle[aria-expanded="true"]::after {
+  transform: translateY(0.15rem) rotate(225deg);
+}
+
+.category-count {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: rgb(24 26 42 / 0.62);
+  white-space: nowrap;
+}
+
+.category-download {
+  flex-shrink: 0;
+}
+
+.report-category-body {
+  display: none;
+  padding: 0.625rem;
+  background: rgb(242 244 247 / 0.35);
+}
+
+.report-category-body.open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.category-empty {
+  padding: 1.25rem 0.5rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: rgb(24 26 42 / 0.55);
+}
+
+.incident-summary {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.2rem;
+  font-size: 0.75rem;
+  color: rgb(24 26 42 / 0.72);
+}
+
+.incident-details {
+  display: none;
+  border-top: 1px solid var(--base-200);
+  padding-top: 0.375rem;
+  font-size: 0.6875rem;
+  color: rgb(24 26 42 / 0.68);
+}
+
+.incident-details.open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.incident-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  padding-top: 0.25rem;
 }
 
 /* --- ADMIN & LIVE MAP PAGE (admin.html) --- */
