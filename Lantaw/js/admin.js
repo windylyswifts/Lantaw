@@ -6,6 +6,8 @@ import {
   getIncidentConfig,
 } from './incidentMarkers.js';
 
+const INCIDENT_EXPORT_PAGE_SIZE = 500;
+
 // --- APPLICATION STATE ---
 const state = {
   session: null,
@@ -19,6 +21,7 @@ const state = {
   focusedIncidentId: null,
   updatingId: null,
   isLoggingIn: false,
+  exportingCategories: new Set(),
 };
 
 // --- DOM REFERENCES ---
@@ -49,11 +52,22 @@ const dom = {
   resetTypesBtn: document.getElementById('reset-types-btn'),
   hazardPills: document.getElementById('hazard-pills'),
   feedList: document.getElementById('feed-list'),
+  routePanel: document.getElementById('route-panel'),
+  routeError: document.getElementById('route-error'),
+  routeStatus: document.getElementById('route-status'),
+  routeStart: document.getElementById('route-start'),
+  routeDestination: document.getElementById('route-destination'),
+  routeSummary: document.getElementById('route-summary'),
+  routeDistance: document.getElementById('route-distance'),
+  routeDuration: document.getElementById('route-duration'),
+  clearRouteBtn: document.getElementById('clear-route-btn'),
 };
 
 // --- LEAFLET MAP (LAZY INITIALIZED WHEN DASHBOARD SHOWS) ---
 let map = null;
 let markerLayer = null;
+let routeLayer = null;
+let routeRequestId = 0;
 
 function ensureMapInitialized() {
   if (map) {
@@ -71,6 +85,7 @@ function ensureMapInitialized() {
   }).addTo(map);
 
   markerLayer = window.L.layerGroup().addTo(map);
+  routeLayer = window.L.layerGroup().addTo(map);
 }
 
 // --- HELPERS ---
@@ -92,6 +107,376 @@ function formatTimestamp(isoString) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function formatCoordinates(point) {
+  return `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`;
+}
+
+function formatRouteDuration(seconds) {
+  const totalMinutes = Math.round(seconds / 60);
+  if (totalMinutes < 1) return 'Less than 1 minute';
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours === 0) return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  if (minutes === 0) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  return `${hours} ${hours === 1 ? 'hour' : 'hours'} ${minutes} ${
+    minutes === 1 ? 'minute' : 'minutes'
+  }`;
+}
+
+function formatRouteDistance(meters) {
+  return `${(meters / 1000).toFixed(2)} km`;
+}
+
+function getPdfFieldValue(value) {
+  if (value == null || String(value).trim() === '') return 'Not Available';
+  return String(value);
+}
+
+function formatPdfDate(value) {
+  if (value == null || String(value).trim() === '') return 'Not Available';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Not Available' : date.toLocaleString();
+}
+
+function formatPdfCoordinate(value) {
+  if (value == null || String(value).trim() === '') return 'Not Available';
+  const coordinate = Number(value);
+  return Number.isFinite(coordinate) ? coordinate.toFixed(6) : 'Not Available';
+}
+
+async function fetchAllCategoryIncidents(category) {
+  const incidents = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('incidents')
+      .select('id, incident_type, description, created_at, status, latitude, longitude')
+      .eq('incident_type', category)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: true })
+      .range(offset, offset + INCIDENT_EXPORT_PAGE_SIZE - 1);
+
+    if (error) throw error;
+    if (!data) throw new Error('Supabase returned no incident data.');
+
+    incidents.push(...data);
+    if (data.length < INCIDENT_EXPORT_PAGE_SIZE) return incidents;
+    offset += INCIDENT_EXPORT_PAGE_SIZE;
+  }
+}
+
+function generateCategoryIncidentPdf(category, incidents) {
+  const JsPDF = window.jspdf?.jsPDF;
+  if (!JsPDF) throw new Error('jsPDF did not load.');
+
+  const pdf = new JsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const margin = 18;
+  const contentWidth = pageWidth - margin * 2;
+  const contentBottom = pageHeight - 17;
+  let y = 18;
+
+  pdf.setTextColor(24, 26, 42);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(22);
+  pdf.text('LANTAW', margin, y);
+  y += 7;
+
+  pdf.setFontSize(10);
+  pdf.text('BUTUAN CITY CDRRMD', margin, y);
+  y += 6;
+  pdf.setFontSize(13);
+  pdf.text('EMERGENCY INCIDENT REPORTS', margin, y);
+  y += 8;
+
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(10);
+  pdf.text(`Emergency Category: ${category}`, margin, y);
+  y += 5;
+  pdf.text(`Total Number of Reports: ${incidents.length}`, margin, y);
+  y += 5;
+  pdf.text(`Date and Time Generated: ${new Date().toLocaleString()}`, margin, y);
+  y += 5;
+
+  pdf.setDrawColor(203, 213, 225);
+  pdf.setLineWidth(0.4);
+  pdf.line(margin, y, pageWidth - margin, y);
+  y += 7;
+
+  function addContinuationPage() {
+    pdf.addPage();
+    y = 18;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(9);
+    pdf.text(`LANTAW - ${category} Reports (continued)`, margin, y);
+    y += 5;
+    pdf.setDrawColor(203, 213, 225);
+    pdf.line(margin, y, pageWidth - margin, y);
+    y += 6;
+  }
+
+  function ensureSpace(height) {
+    if (y + height > contentBottom) addContinuationPage();
+  }
+
+  function writeField(label, value) {
+    ensureSpace(8);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    pdf.text(`${label}:`, margin, y);
+    y += 3.8;
+
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(9);
+    const lines = pdf.splitTextToSize(value, contentWidth);
+    for (const line of lines) {
+      ensureSpace(4.5);
+      pdf.text(line, margin, y);
+      y += 4.5;
+    }
+  }
+
+  incidents.forEach((incident, index) => {
+    ensureSpace(12);
+    pdf.setDrawColor(226, 232, 240);
+    pdf.line(margin, y, pageWidth - margin, y);
+    y += 5;
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(10);
+    pdf.text(`Incident Report ${index + 1}`, margin, y);
+    y += 6;
+
+    writeField('Incident Report ID', getPdfFieldValue(incident.id));
+    writeField('Emergency Type', getPdfFieldValue(incident.incident_type));
+    writeField('Incident Description', getPdfFieldValue(incident.description));
+    writeField('Date and Time Reported', formatPdfDate(incident.created_at));
+    writeField('Response Status', getPdfFieldValue(incident.status));
+    writeField('Latitude', formatPdfCoordinate(incident.latitude));
+    writeField('Longitude', formatPdfCoordinate(incident.longitude));
+    y += 4;
+  });
+
+  const pageCount = pdf.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    pdf.setPage(page);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`Page ${page} of ${pageCount}`, pageWidth - margin, pageHeight - 8, {
+      align: 'right',
+    });
+  }
+
+  const localDate = new Date();
+  const datePart = [
+    localDate.getFullYear(),
+    String(localDate.getMonth() + 1).padStart(2, '0'),
+    String(localDate.getDate()).padStart(2, '0'),
+  ].join('-');
+  const safeCategory = category.replace(/[^a-z0-9-]/gi, '_');
+  pdf.save(`Lantaw_${safeCategory}_Reports_${datePart}.pdf`);
+}
+
+async function handleCategoryPdfDownload(category) {
+  if (!state.session || !supabase || state.exportingCategories.has(category)) return;
+
+  state.exportingCategories.add(category);
+  renderDashboard();
+
+  try {
+    const incidents = await fetchAllCategoryIncidents(category);
+    if (!state.session) return;
+    if (incidents.length === 0) {
+      window.alert('No incident reports available for this category.');
+      return;
+    }
+    generateCategoryIncidentPdf(category, incidents);
+  } catch (error) {
+    console.error(`Unable to download ${category} incident reports.`, error);
+    window.alert('Unable to download reports. Please try again.');
+  } finally {
+    state.exportingCategories.delete(category);
+    renderDashboard();
+  }
+}
+
+function showRouteError(message) {
+  dom.routeError.textContent = message;
+  dom.routeError.classList.remove('hidden');
+}
+
+function clearRoute() {
+  routeRequestId += 1;
+  if (routeLayer) routeLayer.clearLayers();
+  dom.routePanel.classList.add('hidden');
+  dom.routeError.classList.add('hidden');
+  dom.routeStatus.classList.add('hidden');
+}
+
+function getCurrentPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('GPS is not available in this browser.'));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }),
+      (error) => {
+        const messages = {
+          [error.PERMISSION_DENIED]: 'Location permission was denied. Allow location access in your browser and try again.',
+          [error.POSITION_UNAVAILABLE]: 'Your current location is unavailable. Check your device GPS and try again.',
+          [error.TIMEOUT]: 'The GPS request timed out. Move to an area with a clearer signal and try again.',
+        };
+        reject(new Error(messages[error.code] || 'Unable to get your current location.'));
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+}
+
+function setRouteCoordinates(start, destination, incidentType) {
+  dom.routeStart.textContent = formatCoordinates(start);
+  dom.routeDestination.textContent = `${incidentType} — ${formatCoordinates(destination)}`;
+}
+
+function addRouteEndpointMarkers(start, destination, incidentType) {
+  window.L.circleMarker([start.lat, start.lng], {
+    radius: 9,
+    color: '#ffffff',
+    weight: 3,
+    fillColor: '#2563eb',
+    fillOpacity: 1,
+  })
+    .bindPopup(`Responder location<br>${formatCoordinates(start)}`)
+    .addTo(routeLayer);
+
+  window.L.circleMarker([destination.lat, destination.lng], {
+    radius: 9,
+    color: '#ffffff',
+    weight: 3,
+    fillColor: '#dc2626',
+    fillOpacity: 1,
+  })
+    .bindPopup(`${escapeHtml(incidentType)} incident<br>${formatCoordinates(destination)}`)
+    .addTo(routeLayer);
+}
+
+async function requestIncidentRoute(incident) {
+  if (!state.session || !map) return;
+
+  const requestId = ++routeRequestId;
+  routeLayer.clearLayers();
+  dom.routePanel.classList.remove('hidden');
+  dom.routeError.classList.add('hidden');
+  dom.routeStatus.textContent = 'Requesting your current GPS location…';
+  dom.routeStatus.classList.remove('hidden');
+  dom.routeStart.textContent = 'Locating…';
+  dom.routeDestination.textContent = 'Not set';
+  dom.routeSummary.textContent = 'Awaiting route';
+  dom.routeDistance.textContent = '—';
+  dom.routeDuration.textContent = '—';
+
+  const destination = {
+    lat: incident.latitude == null || String(incident.latitude).trim() === ''
+      ? NaN
+      : Number(incident.latitude),
+    lng: incident.longitude == null || String(incident.longitude).trim() === ''
+      ? NaN
+      : Number(incident.longitude),
+  };
+  if (
+    !Number.isFinite(destination.lat) ||
+    !Number.isFinite(destination.lng) ||
+    Math.abs(destination.lat) > 90 ||
+    Math.abs(destination.lng) > 180
+  ) {
+    dom.routeStart.textContent = 'Not set';
+    dom.routeDestination.textContent = 'Invalid destination coordinates';
+    dom.routeStatus.classList.add('hidden');
+    showRouteError('This incident has no valid destination coordinates, so a route cannot be created.');
+    return;
+  }
+  dom.routeDestination.textContent = `${incident.incident_type} — ${formatCoordinates(destination)}`;
+
+  try {
+    const start = await getCurrentPosition();
+    if (requestId !== routeRequestId) return;
+    if (
+      !Number.isFinite(start.lat) ||
+      !Number.isFinite(start.lng) ||
+      Math.abs(start.lat) > 90 ||
+      Math.abs(start.lng) > 180
+    ) {
+      throw new Error('Your device returned an invalid GPS location. Try again.');
+    }
+
+    setRouteCoordinates(start, destination, incident.incident_type);
+    addRouteEndpointMarkers(start, destination, incident.incident_type);
+    dom.routeStatus.textContent = 'Finding a suggested driving route…';
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 20000);
+    let response;
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&steps=false`;
+      response = await fetch(url, { signal: controller.signal });
+    } catch (error) {
+      if (requestId !== routeRequestId) return;
+      if (error.name === 'AbortError') {
+        throw new Error('The routing service took too long to respond. Please try again.');
+      }
+      throw new Error('Could not connect to the routing service. Check your network connection and try again.');
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+    if (requestId !== routeRequestId) return;
+    if (!response.ok) {
+      throw new Error('The routing service is temporarily unavailable. Please try again later.');
+    }
+
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error('The routing service returned an unreadable response. Please try again later.');
+    }
+    if (requestId !== routeRequestId) return;
+    if (result.code === 'NoRoute' || !result.routes?.length) {
+      throw new Error('No drivable road route is available between your location and this incident.');
+    }
+    if (result.code !== 'Ok') {
+      throw new Error('The routing service could not create a route. Please try again later.');
+    }
+
+    const route = result.routes[0];
+    if (
+      !route.geometry ||
+      route.geometry.type !== 'LineString' ||
+      !Array.isArray(route.geometry.coordinates) ||
+      !Number.isFinite(route.distance) ||
+      !Number.isFinite(route.duration)
+    ) {
+      throw new Error('The routing service returned incomplete route information. Please try again later.');
+    }
+
+    const routeLine = window.L.geoJSON(route.geometry, {
+      style: { color: '#2563eb', weight: 6, opacity: 0.85 },
+    }).addTo(routeLayer);
+    map.fitBounds(routeLine.getBounds(), { padding: [40, 40], maxZoom: 16 });
+    dom.routeSummary.textContent = 'Suggested driving route';
+    dom.routeDistance.textContent = formatRouteDistance(route.distance);
+    dom.routeDuration.textContent = formatRouteDuration(route.duration);
+    dom.routeStatus.classList.add('hidden');
+  } catch (error) {
+    if (requestId !== routeRequestId) return;
+    dom.routeStatus.classList.add('hidden');
+    showRouteError(error.message);
+  }
 }
 
 function computeFilteredData() {
@@ -178,6 +563,9 @@ function renderDashboard() {
     const isActive = state.selectedTypes.has(type);
     const count = typeCounts[type] ?? 0;
 
+    const item = document.createElement('div');
+    item.className = 'hazard-pill-item';
+
     const pill = document.createElement('button');
     pill.type = 'button';
     pill.className = `hazard-pill pill--${slug}${isActive ? ' active' : ''}`;
@@ -205,7 +593,26 @@ function renderDashboard() {
       renderDashboard();
     });
 
-    dom.hazardPills.appendChild(pill);
+    item.appendChild(pill);
+
+    if (isAuthed) {
+      const isExporting = state.exportingCategories.has(type);
+      const downloadButton = document.createElement('button');
+      downloadButton.type = 'button';
+      downloadButton.className = `hazard-download-btn hazard-download--${slug}`;
+      downloadButton.textContent = isExporting ? 'Preparing PDF...' : 'PDF ↓';
+      downloadButton.disabled = isExporting;
+      downloadButton.setAttribute('aria-busy', String(isExporting));
+      downloadButton.setAttribute('aria-label', `Download all ${type} incident reports as PDF`);
+      downloadButton.title = `Download all ${type} incident reports as PDF`;
+      downloadButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        handleCategoryPdfDownload(type);
+      });
+      item.appendChild(downloadButton);
+    }
+
+    dom.hazardPills.appendChild(item);
   });
 
   // Map Markers
@@ -339,6 +746,18 @@ function renderDashboard() {
 
     card.appendChild(topRow);
 
+    if (isAuthed) {
+      const routeButton = document.createElement('button');
+      routeButton.type = 'button';
+      routeButton.className = 'btn btn-xs btn-outline-primary incident-route-btn';
+      routeButton.textContent = 'Navigate to Incident';
+      routeButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        requestIncidentRoute(incident);
+      });
+      card.appendChild(routeButton);
+    }
+
     const descEl = document.createElement('p');
     descEl.className = 'incident-desc';
     descEl.textContent = incident.description || '';
@@ -418,6 +837,8 @@ async function initApp() {
     state.session = updatedSession;
     if (updatedSession) {
       state.showLoginView = false;
+    } else {
+      clearRoute();
     }
     renderViewState();
   });
@@ -493,6 +914,8 @@ dom.headerLogoutBtn.addEventListener('click', async () => {
   if (!supabase) return;
   await supabase.auth.signOut();
 });
+
+dom.clearRouteBtn.addEventListener('click', clearRoute);
 
 dom.statusFilter.addEventListener('change', (e) => {
   state.filterStatus = e.target.value;

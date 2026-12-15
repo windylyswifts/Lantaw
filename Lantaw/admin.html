@@ -93,6 +93,36 @@
       <!-- LEFT SIDE: Real-Time Geospatial Map -->
       <div class="map-pane">
         <div id="admin-map"></div>
+        <section id="route-panel" class="route-panel hidden" aria-labelledby="route-panel-title" aria-live="polite">
+          <h2 id="route-panel-title" class="route-panel-title">Emergency Route Navigation</h2>
+          <p id="route-error" class="route-error hidden" role="alert"></p>
+          <p id="route-status" class="route-status hidden"></p>
+          <dl class="route-details">
+            <div>
+              <dt>Starting Location</dt>
+              <dd id="route-start">Not set</dd>
+            </div>
+            <div>
+              <dt>Incident Destination</dt>
+              <dd id="route-destination">Not set</dd>
+            </div>
+            <div>
+              <dt>Suggested Route</dt>
+              <dd id="route-summary">Awaiting route</dd>
+            </div>
+            <div>
+              <dt>Total Distance</dt>
+              <dd id="route-distance">—</dd>
+            </div>
+            <div>
+              <dt>Estimated Travel Time</dt>
+              <dd id="route-duration">—</dd>
+            </div>
+          </dl>
+          <div class="route-actions">
+            <button type="button" id="clear-route-btn" class="btn btn-sm btn-light">Clear Route</button>
+          </div>
+        </section>
       </div>
 
       <!-- RIGHT SIDE: Feed & Controls -->
@@ -168,6 +198,12 @@
       </aside>
     </div>
 
+    <script
+      src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"
+      integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA=="
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    ></script>
     <script
       src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
       integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
