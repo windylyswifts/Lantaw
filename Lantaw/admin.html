@@ -114,11 +114,55 @@
             <button type="button" id="header-responder-btn" class="btn btn-sm btn-slate">
               Responder
             </button>
+            <button type="button" id="header-weather-btn" class="btn btn-sm btn-info-outline hidden">
+              Weather
+            </button>
             <button type="button" id="header-logout-btn" class="btn btn-sm btn-error hidden">
               Logout
             </button>
           </div>
         </header>
+
+        <section id="weather-panel" class="weather-panel hidden" aria-live="polite">
+          <div class="weather-panel-header">
+            <div>
+              <div class="civic-eyebrow">Live Weather Monitor</div>
+              <h2 class="weather-panel-title">Butuan City Weather</h2>
+            </div>
+            <div class="weather-header-actions">
+              <button type="button" id="weather-refresh-btn" class="btn btn-xs btn-outline-primary">
+                Refresh
+              </button>
+              <button type="button" id="weather-close-btn" class="weather-close-btn" aria-label="Close weather forecast">
+                Incidents
+              </button>
+            </div>
+          </div>
+
+          <div class="weather-location-tools">
+            <label for="weather-location-search" class="weather-location-label">Search location</label>
+            <div class="weather-search-row">
+              <input
+                id="weather-location-search"
+                class="input weather-location-search"
+                type="search"
+                placeholder="City or municipality"
+                autocomplete="off"
+              />
+              <button type="button" id="weather-location-search-btn" class="btn btn-xs btn-primary">
+                Search
+              </button>
+            </div>
+            <div id="weather-location-results" class="weather-location-results"></div>
+          </div>
+
+          <div id="weather-content" class="weather-content">
+            <div class="weather-loading">
+              <span class="spinner"></span>
+              Loading weather information...
+            </div>
+          </div>
+        </section>
 
         <!-- Responder Dispatch Line Quick-Action (Authenticated Only) -->
         <div id="dispatch-banner" class="dispatch-banner hidden">
